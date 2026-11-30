@@ -390,7 +390,7 @@ const LCSS = `.gp-letter{font-family:Georgia,'Times New Roman',serif;font-size:1
 /* ---------------- vues ---------------- */
 function headTabs() {
   const n1 = G().cases.filter(x => x.st !== 'Clôturée').length, n2 = G().env.filter(e => ['Envoyée', 'Consultée'].includes(ENVST(e))).length;
-  return `<div class="gp-tabs" role="tablist">${[['dos', 'Dossiers collaborateurs'], ['adm', 'Gestion administrative'], ['cas', 'Procédures en cours', n1], ['sig', 'Signatures électroniques', n2]].filter(t => t[0] === 'dos' || isRH()).map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-gp="tab" data-id="${k}">${esc(l)}${n ? ` <span class="gp-cnt">${n}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="gp-tabs" role="tablist">${[['dos', 'Dossiers collaborateurs'], ['adm', 'Gestion administrative'], ['cas', 'Procédures en cours', n1], ['sig', 'Signatures électroniques', n2], ['acl', 'Habilitations et accès']].filter(t => t[0] === 'dos' || isRH()).map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-gp="tab" data-id="${k}">${esc(l)}${n ? ` <span class="gp-cnt">${n}</span>` : ''}</button>`).join('')}</div>`;
 }
 const ctyBadge = k => `<span class="gp-cc">${esc(CTYS[k].code)}</span>`;
 function admV() {
@@ -503,6 +503,81 @@ function envV(e) {
   <div class="gp-side"><section class="gp-panel"><div class="gp-ch"><h3>${esc(e.subj)}</h3>${stB(S)}</div><dl class="gp-dl"><dt>ID d’enveloppe</dt><dd class="gp-mono">${esc(e.id)}</dd><dt>Fournisseur</dt><dd>${e.prov === 'docusign' ? 'DocuSign eSignature' : 'Signature intégrée Eunomia'}</dd><dt>Type</dt><dd>${e.kind === 'ack' ? 'Accusé de réception électronique' : esc(LVL[e.lvl] || '')}</dd><dt>Authentification</dt><dd>${esc(AUTH[e.auth] || '')}</dd><dt>Pays</dt><dd>${esc(CTYS[e.cty].n)}</dd><dt>Envoyée le</dt><dd>${frT(e.at)} par ${esc(e.by)}</dd><dt>Expire le</dt><dd>${fr(e.exp)}</dd>${e.done ? `<dt>Complétée le</dt><dd>${frT(e.done)}</dd>` : ''}${e.rem ? `<dt>Relance auto.</dt><dd>tous les ${e.rem} jours</dd>` : ''}<dt>Empreinte SHA-256</dt><dd class="gp-mono">${esc((e.hash || '').slice(0, 32))}…</dd></dl>${pending && open ? `<p class="gp-mut">En attente de ${esc(pending.name)}.</p>` : ''}</section>
   <section class="gp-panel"><h3>Signataires</h3><ol class="gp-sgl">${e.signers.map((s, i) => `<li><span>${i + 1}</span><div><b>${esc(s.name)}</b><small>${s.k === 'emp' ? 'Employeur · ' + esc(s.title || '') : 'Collaborateur'} · ${esc(s.email || '')}${s.at ? ' · ' + frT(s.at) : ''}${s.auth ? ' · ' + esc(s.auth) : ''}${s.motif ? ' · motif : ' + esc(s.motif) : ''}</small></div>${sgB(s.st)}</li>`).join('')}</ol>${e.cc ? `<p class="gp-mut">Copie : ${esc(e.cc.name)} (${esc(e.cc.email)})</p>` : ''}</section>
   <section class="gp-panel"><h3>Journal d’audit</h3><ol class="gp-aud">${e.ev.slice().reverse().map(x => `<li><b>${frT(x.at)}</b><span>${esc(x.t)}</span><small>IP ${esc(x.ip)}</small></li>`).join('')}</ol></section></div></div>`;
+}
+
+/* ---------------- habilitations ---------------- */
+const ROLE = { COLLABORATEUR: 'Collaborateur', MANAGER: 'Manager', RH_ADMIN: 'RH' };
+const isDRH = () => { const u = me(); return !!u && (u.id == 1002 || (/direct(eur|rice)/i.test(u.intitule_poste || '') && /ressources humaines|\bRH\b/i.test(u.intitule_poste || ''))); };
+const A = () => window.__EUN_ACL;
+const aclDB = () => { try { A() && A().ensure(); } catch (e) {} const d = DB(); d.acl = d.acl || { users: {}, log: [] }; d.acl.users = d.acl.users || {}; d.acl.log = d.acl.log || []; return d.acl; };
+const aclRec = uid => { const a = aclDB(); return a.users[uid] = a.users[uid] || { grant: [], deny: [] }; };
+const navL = n => n[1] || ({ carriere: 'Carrière et mobilité', fiche0: 'Mon dossier' })[n[0]] || n[0];
+const aclLog = (who, txt) => { aclDB().log.unshift({ at: new Date().toISOString(), by: nm(me()), who, txt }); audit('Habilitations : ' + txt + ' · ' + nm(C(who))); };
+const initials = c => ((c.prenom || '')[0] || '') + ((c.nom || '')[0] || '');
+function modState(u, n) {
+  const L = A().LT[u.profil_acces], base = n.__r || n[2], v = n[0], g = A().grantsOf(u.id).find(x => x.v === v), d = A().deniesOf(u.id).includes(v);
+  if (L === 'R') return { k: 'inc', lab: 'Inclus (profil RH)' };
+  if (A().NOGRANT.includes(v) && !base.includes(L)) return { k: 'adm', lab: 'Administration SIRH : non délégable' };
+  if (base.includes(L) && !A().defRestricted(u, v)) return d ? { k: 'den', lab: 'Retiré pour cet utilisateur' } : { k: 'inc', lab: 'Inclus dans le profil' };
+  if (g) return { k: 'gr', lab: 'Accordé', g };
+  if (base.includes(L)) return { k: 'res', lab: 'Restreint par défaut (données hors périmètre)' };
+  if (base.includes('R')) return { k: 'rh', lab: 'Réservé aux RH' };
+  return { k: 'na', lab: 'Non disponible' };
+}
+const perim = u => u.profil_acces === 'RH_ADMIN' ? 'Toute l’entreprise' : u.profil_acces === 'MANAGER' ? 'Son dossier et son équipe directe (' + DB().collabs.filter(c => c.id_manager == u.id && isA(c)).length + ' personnes)' : 'Son propre dossier uniquement';
+function aclV() {
+  if (!A()) return '<p class="gp-mut">Module d’habilitations indisponible.</p>';
+  const L = DB().collabs.filter(isA), cnt = r => L.filter(c => c.profil_acces === r).length, T = TODAY(), soon = addD(T, 30);
+  const allG = Object.entries(aclDB().users).flatMap(([id, r]) => (r.grant || []).filter(g => !g.until || g.until >= T).map(g => Object.assign({ id }, g)));
+  const K = [['Collaborateurs', cnt('COLLABORATEUR')], ['Managers', cnt('MANAGER')], ['Profils RH', cnt('RH_ADMIN')], ['Accès supplémentaires actifs', allG.length], ['Expirent sous 30 jours', allG.filter(g => g.until && g.until <= soon).length]];
+  const tab = st.aclTab || 'users';
+  return `<div class="gp-intro"><div><b>Habilitations et accès</b><span>Principe du moindre privilège : un collaborateur ne voit que son propre dossier, un manager uniquement son équipe directe. La DRH et l’équipe RH accordent les accès supplémentaires, permanents ou temporaires, toujours avec un motif ; chaque modification est tracée dans le journal. ${isDRH() ? 'Vous êtes DRH : vous pouvez aussi attribuer le profil RH.' : 'L’attribution du profil RH est réservée à la DRH.'}</span></div></div>
+  <div class="gp-kpis">${K.map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div>
+  <div class="gp-bar"><div class="gp-seg">${[['users', 'Utilisateurs'], ['matrix', 'Matrice des profils'], ['log', 'Journal des habilitations']].map(([k, l]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-gp="acltab" data-id="${k}">${esc(l)}</button>`).join('')}</div></div>
+  ${tab === 'matrix' ? aclMatrix() : tab === 'log' ? aclJournal() : st.aclU ? aclUser(C(st.aclU)) : aclUsers()}`;
+}
+function aclUsers() {
+  const f = st.aclF || 'all', q = norm(st.aclQ || ''), L = DB().collabs.filter(isA).filter(c => (f === 'all' || c.profil_acces === f) && (!q || norm(nm(c) + ' ' + (c.intitule_poste || '') + ' ' + (c.matricule || '')).includes(q))).sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+  return `<div class="gp-bar"><div class="gp-seg">${[['all', 'Tous'], ['COLLABORATEUR', 'Collaborateurs'], ['MANAGER', 'Managers'], ['RH_ADMIN', 'RH']].map(([k, l]) => `<button type="button" class="${f === k ? 'on' : ''}" data-gp="aclf" data-id="${k}">${esc(l)}</button>`).join('')}</div><input data-gpf="aclq" value="${esc(st.aclQ || '')}" placeholder="Rechercher un utilisateur…" aria-label="Rechercher un utilisateur"></div>
+  <section class="gp-panel gp-tw"><table class="gp-tbl"><thead><tr><th>Utilisateur</th><th>Profil</th><th>Périmètre de données</th><th>Accès supplémentaires</th><th></th></tr></thead><tbody>${L.map(c => { const g = A().grantsOf(c.id), d = A().deniesOf(c.id); return `<tr><td><span class="gp-urow"><span class="gp-av">${esc(initials(c))}</span><span><b>${esc(nm(c))}</b><small>${esc(c.intitule_poste || '')} · ${esc(c.matricule || '')}</small></span></span></td><td>${badge(ROLE[c.profil_acces] || c.profil_acces, c.profil_acces === 'RH_ADMIN' ? 'w' : c.profil_acces === 'MANAGER' ? 'i' : 'g')}</td><td>${esc(perim(c))}</td><td>${g.length ? g.map(x => { const n = E().NAV.find(y => y[0] === x.v); return badge((n ? navL(n) : x.v) + (x.until ? ' · jusqu’au ' + fr(x.until) : ''), 'o'); }).join(' ') : '<span class="gp-mut">—</span>'}${d.length ? ' ' + badge(d.length + ' retiré(s)', 'n') : ''}</td><td>${B('Gérer les accès', 'aclopen', c.id, 'sm ghost')}</td></tr>`; }).join('')}</tbody></table></section>`;
+}
+function aclUser(u) {
+  if (!u) { st.aclU = null; return aclUsers(); }
+  const secs = [...new Set(E().NAV.map(n => n[3]))], canRole = u.profil_acces !== 'RH_ADMIN' || isDRH(), fm = st.aclForm || {};
+  return `<div class="gp-bar">${B('← Tous les utilisateurs', 'aclback', '', 'ghost')}</div>
+  <div class="gp-pg"><section class="gp-panel"><div class="gp-uhead"><span class="gp-av lg">${esc(initials(u))}</span><div><h2 class="gp-h2">${esc(nm(u))}</h2><p class="gp-mut">${esc(u.intitule_poste || '')} · ${esc(SVC[u.code_service] || u.code_service || '')} · ${esc(u.site || '')} · ${esc(u.email || '')}</p></div></div>
+  ${secs.map(sec => { const ns = E().NAV.filter(n => n[3] === sec); return `<h3 class="gp-sech">${esc(sec)}</h3><div class="gp-mods">${ns.map(n => { const s = modState(u, n), v = n[0], open = fm.v === v; return `<div class="gp-mod ${s.k}"><div><b>${esc(navL(n))}</b><small>${esc(s.lab)}${s.g ? ' par ' + esc(s.g.by) + ' le ' + fr(s.g.at) + (s.g.until ? ', jusqu’au ' + fr(s.g.until) : ', sans limite') + ' · motif : ' + esc(s.g.reason) : ''}</small></div><span class="gp-sp"></span>${u.profil_acces === 'RH_ADMIN' || s.k === 'adm' || s.k === 'na' ? '' : s.k === 'inc' ? B('Retirer', 'acldeny', u.id + ':' + v, 'sm ghost') : s.k === 'den' ? B('Rétablir', 'aclundeny', u.id + ':' + v, 'sm ghost') : s.k === 'gr' ? B('Révoquer', 'aclrevoke', u.id + ':' + v, 'sm ghost danger') : B('Accorder', 'aclform', v, 'sm')}</div>${open ? `<div class="gp-grant"><label><span>Motif (obligatoire)</span><input data-gpf="aclr" value="${esc(fm.reason || '')}" placeholder="Ex. : intérim du responsable, projet transverse…"></label><label><span>Jusqu’au (facultatif)</span><input type="date" data-gpf="aclu" value="${esc(fm.until || '')}" min="${TODAY()}"></label><div class="gp-row">${B('Annuler', 'aclform', '', 'ghost sm')}${B('Accorder l’accès', 'aclgrant', u.id + ':' + v, 'sm')}</div></div>` : ''}`; }).join('')}</div>`; }).join('')}</section>
+  <div class="gp-side"><section class="gp-panel"><h3>Profil</h3><label class="gp-fl"><span>Profil d’accès</span><select data-gpf="aclrole" ${canRole ? '' : 'disabled'}>${Object.entries(ROLE).map(([k, l]) => `<option value="${k}"${u.profil_acces === k ? ' selected' : ''}${k === 'RH_ADMIN' && !isDRH() ? ' disabled' : ''}>${esc(l)}</option>`).join('')}</select></label><p class="gp-mut">${canRole ? 'Le changement de profil prend effet à la prochaine connexion de l’utilisateur.' : 'Seule la DRH peut modifier un profil RH.'}</p></section>
+  <section class="gp-panel"><h3>Périmètre de données</h3><p><b>${esc(perim(u))}</b></p><p class="gp-mut">${u.profil_acces === 'MANAGER' ? 'Le manager ne consulte que les dossiers de ses collaborateurs directs : les données des autres équipes et les données consolidées du groupe restent fermées, sauf accès accordé ci-contre.' : u.profil_acces === 'COLLABORATEUR' ? 'Le collaborateur ne voit ni les autres dossiers, ni l’annuaire, ni l’organigramme, ni les données d’équipe.' : 'Les profils RH accèdent à l’ensemble des données, dans le respect de la confidentialité.'}</p></section>
+  <section class="gp-panel"><h3>Historique</h3>${aclDB().log.filter(x => x.who == u.id).slice(0, 8).map(x => `<p class="gp-mut"><b>${frT(x.at)}</b> · ${esc(x.by)} : ${esc(x.txt)}</p>`).join('') || '<p class="gp-mut">Aucune modification.</p>'}</section></div></div>`;
+}
+function aclMatrix() {
+  const fake = r => ({ id: -1, profil_acces: r, date_embauche: '2000-01-01' });
+  const cell = (r, n) => { const L = A().LT[r], base = n.__r || n[2]; if (L === 'R') return base.includes('R') ? '<span class="gp-ok">✓</span>' : '—'; if (base.includes(L)) return A().defRestricted(fake(r), n[0]) ? '<span class="gp-ond">sur accord RH</span>' : '<span class="gp-ok">✓</span>'; return A().NOGRANT.includes(n[0]) ? '—' : base.includes('R') ? '<span class="gp-ond">sur accord RH</span>' : '—'; };
+  return `<section class="gp-panel gp-tw"><table class="gp-tbl gp-mx"><thead><tr><th>Module</th><th>Rubrique</th><th>Collaborateur</th><th>Manager</th><th>RH</th></tr></thead><tbody>${E().NAV.map(n => `<tr><td><b>${esc(navL(n))}</b></td><td>${esc(n[3])}</td><td>${cell('COLLABORATEUR', n)}</td><td>${cell('MANAGER', n)}</td><td>${cell('RH_ADMIN', n)}</td></tr>`).join('')}</tbody></table><p class="gp-mut" style="margin-top:10px">✓ inclus dans le profil · « sur accord RH » : accès accordé nominativement, avec motif et date de fin possible · — : non délégable. Onboarding : pour un collaborateur, ouvert la première année seulement.</p></section>`;
+}
+function aclJournal() { return `<section class="gp-panel">${aclDB().log.length ? `<ol class="gp-aud">${aclDB().log.map(x => `<li><b>${frT(x.at)}</b><span>${esc(x.by)} · ${esc(nm(C(x.who)))} : ${esc(x.txt)}</span></li>`).join('')}</ol>` : '<p class="gp-mut">Aucune modification.</p>'}</section>`; }
+function aclAct(a, id) {
+  const [uid, v] = String(id).split(':'), u = C(uid), n = v && E().NAV.find(x => x[0] === v), lab = n ? navL(n) : v;
+  switch (a) {
+    case 'acltab': st.aclTab = id; paint(); return true;
+    case 'aclf': st.aclF = id; paint(); return true;
+    case 'aclopen': st.aclU = +id; st.aclForm = null; st.aclTab = 'users'; paint(); top(); return true;
+    case 'aclback': st.aclU = null; st.aclForm = null; paint(); return true;
+    case 'aclform': st.aclForm = id ? { v: id, reason: '', until: '' } : null; paint(); return true;
+    case 'aclgrant': { const f = st.aclForm || {}; if (!(f.reason || '').trim()) { toast('Indiquez le motif de l’accès.', 'n'); return true; } const r = aclRec(uid); r.grant = (r.grant || []).filter(g => g.v !== v); r.grant.push({ v, until: f.until || '', reason: f.reason.trim(), by: nm(me()), at: new Date().toISOString() }); r.deny = (r.deny || []).filter(x => x !== v); aclLog(+uid, 'accès « ' + lab + ' » accordé' + (f.until ? ' jusqu’au ' + fr(f.until) : '') + ' · motif : ' + f.reason.trim()); st.aclForm = null; save(); toast('Accès « ' + lab + ' » accordé à ' + nm(u) + '.'); paint(); return true; }
+    case 'aclrevoke': { const r = aclRec(uid); r.grant = (r.grant || []).filter(g => g.v !== v); aclLog(+uid, 'accès « ' + lab + ' » révoqué'); save(); toast('Accès révoqué.'); paint(); return true; }
+    case 'acldeny': { const r = aclRec(uid); r.deny = [...new Set([...(r.deny || []), v])]; aclLog(+uid, 'module « ' + lab + ' » retiré'); save(); toast('Module retiré pour ' + nm(u) + '.'); paint(); return true; }
+    case 'aclundeny': { const r = aclRec(uid); r.deny = (r.deny || []).filter(x => x !== v); aclLog(+uid, 'module « ' + lab + ' » rétabli'); save(); toast('Module rétabli.'); paint(); return true; }
+  }
+  return false;
+}
+function aclField(k, v) {
+  if (k === 'aclq') { st.aclQ = v; return 'q'; }
+  if (k === 'aclr') { st.aclForm = Object.assign(st.aclForm || {}, { reason: v }); return 'keep'; }
+  if (k === 'aclu') { st.aclForm = Object.assign(st.aclForm || {}, { until: v }); return 'keep'; }
+  if (k === 'aclrole') { const u = C(st.aclU); if (!u) return 'keep'; if (v === 'RH_ADMIN' && !isDRH()) { toast('Seule la DRH peut attribuer le profil RH.', 'n'); paint(); return 'keep'; } if (u.profil_acces === 'RH_ADMIN' && !isDRH()) { toast('Seule la DRH peut modifier un profil RH.', 'n'); paint(); return 'keep'; } const old = u.profil_acces; u.profil_acces = v; aclLog(u.id, 'profil ' + (ROLE[old] || old) + ' → ' + (ROLE[v] || v)); save(); toast('Profil de ' + nm(u) + ' : ' + ROLE[v] + '.'); paint(); return 'keep'; }
+  return null;
 }
 
 /* ---------------- fichiers ---------------- */
@@ -642,6 +717,7 @@ function inbox(main) {
 const rerender = () => { try { E().render(); } catch (e) { paint(); } };
 function openTpl(k, cid) { st.tpl = k; st.envNew = false; if (cid) st.cid = +cid; let c = C(st.cid); if (c && ctyOf(c) !== TPL[k].cty) { c = null; st.cid = null; } st.d = c ? defaults(c, k) : {}; st.mode = null; st.cty = TPL[k].cty; }
 async function act(a, id) {
+  if (/^acl/.test(a) && aclAct(a, id)) return;
   switch (a) {
     case 'tab': st.tab = id; st.tpl = null; st.proc = null; st.envId = null; st.envNew = false; rerender(); break;
     case 'cty': st.cty = id; st.proc = null; st.sec = PROC.some(p => p.cty === id && p.sec === st.sec) ? st.sec : 'lic'; paint(); break;
@@ -701,6 +777,7 @@ function field(el) {
   if (k === 'q') { st.q = v; const pos = el.selectionStart; paint(); const n = document.querySelector('#gp-host [data-gpf="q"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } return; }
   if (k === 'cid') { st.cid = v ? +v : null; const c = C(st.cid); st.d = c ? Object.assign(defaults(c, st.tpl), { faits: st.d.faits || '' }) : {}; paint(); return; }
   if (k === 'mode') { st.mode = v; paint(); return; }
+  { const r = aclField(k, v); if (r === 'q') { const pos = el.selectionStart; paint(); const n = document.querySelector('#gp-host [data-gpf="aclq"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } return; } if (r) return; }
   if (k === 'dsdef') { G().ds.def = v; save(); return; }
   if (k.startsWith('eo:')) { const kk = k.slice(3); st.envo[kk] = el.type === 'number' ? +v : v; if (el.tagName === 'SELECT' || el.type === 'checkbox') paint(); return; }
   if (k.startsWith('d:')) { st.d[k.slice(2)] = v; const prev = document.querySelector('#gp-host .gp-prev'), c = C(st.cid); if ((el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text')) && prev && c) { prev.innerHTML = letterHTML(st.tpl, c, st.d, st.mode); return; } paint(); }
@@ -722,7 +799,7 @@ document.addEventListener('change', e => {
 });
 
 /* ---------------- greffe sur l'écran « Collaborateurs » ---------------- */
-function paint() { const h = document.getElementById('gp-host'); if (!h) return; h.innerHTML = `<div class="gp">${st.tab === 'adm' ? admV() : st.tab === 'sig' ? sigV() : casV()}</div>`; bindPads(h); try { window.__EUN_BACK && window.__EUN_BACK.note(); } catch (e) {} }
+function paint() { const h = document.getElementById('gp-host'); if (!h) return; h.innerHTML = `<div class="gp">${st.tab === 'adm' ? admV() : st.tab === 'sig' ? sigV() : st.tab === 'acl' ? aclV() : casV()}</div>`; bindPads(h); try { window.__EUN_BACK && window.__EUN_BACK.note(); } catch (e) {} }
 function rename() { try { const N = E().NAV, n = N.find(x => x[0] === 'collabs'); if (n && n[1] !== 'Gestion du personnel') n[1] = 'Gestion du personnel'; } catch (e) {} }
 function onRender() {
   try {
@@ -780,6 +857,16 @@ ${LCSS.split('@media print')[0].replace(/\.gp-/g, '#gp-host .gp-')}
 #gp-host .gp-trk{list-style:none;margin:12px 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px}#gp-host .gp-trk li{display:flex;align-items:center;gap:6px;font-size:12.5px}#gp-host .gp-trk button{width:26px;height:26px;border-radius:50%;border:2px solid var(--ln);background:#fff;font:700 11.5px inherit;font-family:inherit;cursor:pointer;color:var(--mut)}#gp-host .gp-trk li.ok button{background:#15803D;border-color:#15803D;color:#fff}
 #gp-host .gp-lts{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#14532D;background:#F0FAF3;border-radius:8px;padding:8px 10px;margin-bottom:8px}#gp-host .gp-ca{display:flex;flex-wrap:wrap;gap:6px}
 @media (max-width:1100px){#gp-host .gp-pg,#gp-host .gp-ed{grid-template-columns:1fr}#gp-host .gp-form{position:static;max-height:none}#gp-host .gp-letter{padding:28px 24px}}
+#gp-host .gp-urow{display:flex;gap:10px;align-items:center}#gp-host .gp-urow>span:last-child{display:flex;flex-direction:column}#gp-host .gp-urow small{color:var(--mut);font-size:11.5px}
+#gp-host .gp-av{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#DCE8FA,#C7D8F3);color:#174C9A;display:grid;place-items:center;font-weight:700;font-size:12.5px}#gp-host .gp-av.lg{width:56px;height:56px;font-size:18px}
+#gp-host .gp-uhead{display:flex;gap:14px;align-items:center;margin-bottom:6px}#gp-host .gp-uhead .gp-h2{margin:0}
+#gp-host .gp-sech{font-size:11.5px!important;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:16px 0 6px!important}
+#gp-host .gp-mods{display:flex;flex-direction:column;border:1px solid var(--ln);border-radius:12px;overflow:hidden}
+#gp-host .gp-mod{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #EEF2F7;background:#fff}#gp-host .gp-mod:first-child{border-top:0}#gp-host .gp-mod>div{display:flex;flex-direction:column;min-width:0}#gp-host .gp-mod b{font-size:13.5px}#gp-host .gp-mod small{font-size:11.5px;color:var(--mut)}
+#gp-host .gp-mod.inc{box-shadow:inset 3px 0 0 #15803D}#gp-host .gp-mod.gr{box-shadow:inset 3px 0 0 #1F63C6;background:#F5F9FF}#gp-host .gp-mod.res,#gp-host .gp-mod.rh{box-shadow:inset 3px 0 0 #CBD5E1}#gp-host .gp-mod.den{box-shadow:inset 3px 0 0 #B42318;background:#FFF8F8}#gp-host .gp-mod.adm,#gp-host .gp-mod.na{opacity:.6}
+#gp-host .gp-grant{display:grid;grid-template-columns:2fr 1fr;gap:10px;padding:10px 14px 14px;background:#F5F9FF;border-top:1px dashed #BFD3F2}#gp-host .gp-grant label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600}#gp-host .gp-grant input{height:34px;border:1px solid var(--ln);border-radius:8px;padding:0 9px;font:inherit;font-size:13px}#gp-host .gp-grant .gp-row{grid-column:1/-1}
+#gp-host .gp-fl{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}#gp-host .gp-fl select{height:36px;border:1px solid var(--ln);border-radius:8px;padding:0 8px;font:inherit}
+#gp-host .gp-ok{color:#15803D;font-weight:800}#gp-host .gp-ond{font-size:11.5px;font-weight:700;color:#B45309;background:#FEF3E2;border-radius:6px;padding:2px 7px}#gp-host .gp-mx td,#gp-host .gp-mx th{text-align:left}
 #gp-host .gp-form>*{min-width:0}#gp-host .gp-form input:not([type=checkbox]),#gp-host .gp-form select,#gp-host .gp-form textarea{width:100%;min-width:0}
 #gp-host .gp-cty{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}#gp-host .gp-cty button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--ln);background:#fff;border-radius:11px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}#gp-host .gp-cty button.on{border-color:var(--a);box-shadow:0 0 0 2px #D6E4F8;background:#F5F9FF}#gp-host .gp-cty button>b{flex:none;min-width:44px;height:30px;padding:0 6px;border-radius:7px;background:#102A43;color:#fff;display:grid;place-items:center;font-size:12px;letter-spacing:.03em}#gp-host .gp-cty span{display:flex;flex-direction:column;font-weight:700;font-size:13.5px}#gp-host .gp-cty small{font-weight:500;font-size:11.5px;color:var(--mut)}
 #gp-host .gp-law{background:#FBFCFE;border:1px dashed #C9D6E8;border-radius:10px;padding:10px 14px;font-size:12.5px;color:#33475B;line-height:1.5;display:flex;flex-direction:column;gap:3px}#gp-host .gp-law.sm{font-size:11.5px;padding:8px 10px}

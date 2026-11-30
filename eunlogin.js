@@ -98,22 +98,51 @@ function menu() {
     const help = secs.find(n => HELP_SEC.test(secName(n))); if (help && help.isConnected && nav.lastElementChild !== help) nav.appendChild(help);
   });
 }
-/* espace collaborateur : pas d'accès aux autres collaborateurs, menu réduit à ce qui le concerne */
+/* habilitations : profil par défaut (moindre privilège) + accès accordés par la DRH et les RH (DB.acl) */
 const flag = (k, v) => { const d = document.documentElement.dataset; if (v) d[k] = '1'; else delete d[k]; };
-const C_HIDE = ['wf', 'orga', 'annuaire', 'world', 'collabs', 'demandes'];
+const DEF = { C: ['wf', 'orga', 'annuaire', 'world', 'collabs', 'demandes'], M: ['orga', 'annuaire', 'world', 'skills', 'stats', 'pa', 'pbi', 'tana'] };
+const NOGRANT = ['imp', 'audit', 'env', 'admin', 'wi'];
+const C_HIDE = DEF.C;
+const LT = { RH_ADMIN: 'R', MANAGER: 'M', COLLABORATEUR: 'C' };
+const today = () => new Date().toISOString().slice(0, 10);
 const isColl = () => { try { const u = E().S.user; return !!(u && u.profil_acces === 'COLLABORATEUR' && !E().S.cmode); } catch (e) { return false; } };
-const oldHire = () => { try { const u = E().S.user; return !u.date_embauche || (Date.now() - new Date(u.date_embauche + 'T12:00:00')) / 864e5 > 365; } catch (e) { return true; } };
-function collab() {
-  const S = E() && E().S; if (!S || !S.uid) { flag('eunColr', false); flag('eunNoonb', false); return; }
-  const on = isColl(), noOnb = on && oldHire();
-  let ch = false; try { E().NAV.forEach(n => { if (!n.__r) n.__r = n[2]; const hide = C_HIDE.includes(n[0]) || (n[0] === 'onb' && noOnb), r = on && hide ? n.__r.replace('C', '') : n.__r; if (n[2] !== r) { n[2] = r; ch = true; } }); } catch (e) {}
-  flag('eunColr', on); flag('eunNoonb', noOnb);
-  if (ch && !fixing) { fixing = true; E().render(); fixing = false; }
-  if (!on || fixing) return;
-  const v = S.view, other = (v === 'fiche' || v === 'fiche0') && S.id != null && S.id != S.user.id;
-  if (C_HIDE.includes(v) || (v === 'onb' && noOnb) || other) { fixing = true; if (other) { S.view = 'fiche'; S.id = S.user.id; } else { S.view = 'accueil'; S.id = null; } E().render(); fixing = false; }
+const isMgr = () => { try { const u = E().S.user; return !!(u && u.profil_acces === 'MANAGER' && !E().S.cmode); } catch (e) { return false; } };
+const oldHireOf = u => !u || !u.date_embauche || (Date.now() - new Date(u.date_embauche + 'T12:00:00')) / 864e5 > 365;
+const aclRec = uid => { try { const a = E().DB.acl; return (a && a.users && a.users[uid]) || null; } catch (e) { return null; } };
+const grantsOf = uid => { const a = aclRec(uid), T = today(); return a ? (a.grant || []).filter(g => !g.until || g.until >= T) : []; };
+const deniesOf = uid => { const a = aclRec(uid); return a ? (a.deny || []) : []; };
+const defRestricted = (u, v) => { const L = LT[u.profil_acces]; if (!L || L === 'R') return false; return (DEF[L] || []).includes(v) || (L === 'C' && v === 'onb' && oldHireOf(u)); };
+function allowed(u, n) {
+  const L = LT[u.profil_acces]; const base = n.__r || n[2]; if (!L || L === 'R') return base.includes(L || 'R');
+  const v = n[0], g = grantsOf(u.id).some(x => x.v === v), d = deniesOf(u.id).includes(v);
+  if (d) return false; if (base.includes(L)) return !defRestricted(u, v) || g; return g && !NOGRANT.includes(v) && base.includes('R');
 }
-document.addEventListener('click', e => { if (!isColl()) return; const b = e.target.closest('[data-a="fiche"],[data-a="nav"][data-v="fiche"]'); if (!b) return; const id = b.getAttribute('data-v') === 'fiche' ? b.getAttribute('data-id') : b.getAttribute('data-v'); if (id && id != E().S.user.id) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+function ensureAcl() {
+  try { const D = E().DB; if (D.acl && D.acl.users) return; D.acl = { users: { 1001: { grant: [['stats', 'Analytics'], ['pa', 'People Analytics'], ['pbi', 'Power BI'], ['orga', 'Organisation'], ['annuaire', 'Annuaire']].map(([v]) => ({ v, until: '', reason: 'Direction générale : pilotage de l’ensemble de l’entreprise', by: 'Anne ROBERT', at: '2026-09-01T09:00:00.000Z' })), deny: [] } }, log: [{ at: '2026-09-01T09:00:00.000Z', by: 'Anne ROBERT', who: 1001, txt: 'Accès Analytics, People Analytics, Power BI, Organisation et Annuaire accordés (direction générale)' }] }; E().save(); } catch (e) {}
+}
+let aclCss = '';
+function collab() {
+  const S = E() && E().S; if (!S || !S.uid) { flag('eunColr', false); flag('eunMgr', false); return; }
+  ensureAcl();
+  const u = S.cmode ? null : S.user, L = u ? LT[u.profil_acces] : null;
+  let ch = false; const hidden = [];
+  try { E().NAV.forEach(n => { if (!n.__r) n.__r = n[2]; let r = n.__r; if (u && L && L !== 'R') { const ok = allowed(u, n); r = ok ? (r.includes(L) ? r : r + L) : r.replace(L, ''); if (!ok) hidden.push(n[0]); } if (n[2] !== r) { n[2] = r; ch = true; } }); } catch (e) {}
+  flag('eunColr', isColl()); flag('eunMgr', isMgr());
+  const sel = hidden.map(v => `html body [data-a="nav"][data-v="${v}"]`).join(','), cssTxt = sel ? sel + '{display:none!important}' : '';
+  if (cssTxt !== aclCss) { aclCss = cssTxt; let st = document.getElementById('eun-acl-css'); if (!st) { st = document.createElement('style'); st.id = 'eun-acl-css'; document.head.appendChild(st); } st.textContent = cssTxt; }
+  if (ch && !fixing) { fixing = true; E().render(); fixing = false; }
+  if (!u || !L || L === 'R' || fixing) return;
+  const v = S.view, team = c => c && (c.id == u.id || c.id_manager == u.id);
+  const other = (v === 'fiche' || v === 'fiche0') && S.id != null && S.id != u.id && !(L === 'M' && team(E().C(+S.id)));
+  const n = E().NAV.find(x => x[0] === v), blocked = n && !allowed(u, n);
+  if (blocked || other) { fixing = true; if (other) { S.view = L === 'M' ? 'collabs' : 'fiche'; S.id = L === 'M' ? null : u.id; try { E().toast(L === 'M' ? 'Accès limité aux membres de votre équipe.' : 'Vous ne pouvez consulter que votre propre dossier.', 'w'); } catch (e) {} } else { S.view = 'accueil'; S.id = null; try { E().toast('Accès non autorisé pour votre profil : demandez-le à la DRH ou au service RH.', 'w'); } catch (e) {} } E().render(); fixing = false; }
+}
+document.addEventListener('click', e => {
+  if (!isColl() && !isMgr()) return; const b = e.target.closest('[data-a="fiche"],[data-a="nav"][data-v="fiche"],[data-a="go"][data-v="fiche"]'); if (!b) return;
+  const id = b.getAttribute('data-v') === 'fiche' ? b.getAttribute('data-id') : b.getAttribute('data-v'); if (!id) return; const u = E().S.user, c = E().C(+id);
+  const ok = id == u.id || (isMgr() && c && c.id_manager == u.id); if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); try { E().toast(isMgr() ? 'Accès limité aux membres de votre équipe.' : 'Vous ne pouvez consulter que votre propre dossier.', 'w'); } catch (x) {} }
+}, true);
+window.__EUN_ACL = { DEF, NOGRANT, LT, allowed, grantsOf, deniesOf, defRestricted, ensure: ensureAcl, apply: () => { aclCss = '_'; collab(); } };
 const onR = () => { css(); guard(); menu(); collab(); try { flag('eunNosw', !!auth() && !isRHAuth()); } catch (e) {} };
 window.addEventListener('eun:render', onR);
 setTimeout(() => { try { if (window.__EUN) onR(); } catch (e) {} }, 0);
@@ -151,7 +180,7 @@ if (document.readyState !== 'loading') setTimeout(tidy, 0); else document.addEve
 function css() {
   if (document.getElementById('eun-lg-css')) return;
   const s = document.createElement('style'); s.id = 'eun-lg-css'; s.textContent = `
-html[data-eun-nosw] .pers,html[data-eun-nosw] .rolep{display:none!important}html[data-eun-colr] #gsearch,html[data-eun-colr] .sbox,html[data-eun-colr] #gresults,html[data-eun-colr] [data-a="nav"][data-v="orga"],html[data-eun-colr] [data-a="nav"][data-v="annuaire"],html[data-eun-colr] [data-a="nav"][data-v="world"],html[data-eun-colr] [data-a="nav"][data-v="wf"],html[data-eun-colr] [data-a="nav"][data-v="collabs"],html[data-eun-colr][data-eun-noonb] [data-a="nav"][data-v="onb"]{display:none!important}
+html[data-eun-nosw] .pers,html[data-eun-nosw] .rolep{display:none!important}html[data-eun-colr] #gsearch,html[data-eun-colr] .sbox,html[data-eun-colr] #gresults,html[data-eun-mgr] #gsearch,html[data-eun-mgr] .sbox,html[data-eun-mgr] #gresults{display:none!important}
 .login .eun-cred{display:block;margin-top:4px;font-size:11.5px;line-height:1.45;color:#1F3A5F;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#F1F5FB;border-radius:6px;padding:3px 7px;width:max-content;max-width:100%}.login .eun-cred i{font-style:normal;font-family:inherit;color:#52667F;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;margin-right:3px}
 #eun-lg{position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
 #eun-lg .eun-lg-b{background:#fff;border-radius:16px;width:min(420px,100%);padding:24px;box-shadow:0 24px 60px rgba(15,23,42,.3);color:#102A43}

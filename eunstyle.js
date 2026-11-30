@@ -18,7 +18,32 @@ html body{background:linear-gradient(180deg,#F5F8FD 0,#F1F5FB 100%) fixed}
 @keyframes eunIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
 /* en-tête */
-html body header.top{backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);background:rgba(255,255,255,.9);box-shadow:0 1px 0 #E3EAF3,0 6px 18px rgba(16,42,67,.05)}
+html body header.top{background:linear-gradient(90deg,#0B2545 0%,#0F2E57 55%,#143B6E 100%)!important;color:#fff;border-bottom:0!important;box-shadow:0 1px 0 rgba(255,255,255,.06),0 8px 24px rgba(11,37,69,.25)!important}
+html body header.top .em-btn{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.16)!important;color:#fff!important}
+html body header.top .em-logo{color:#fff!important}
+html body header.top .sbox input{background:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.14)!important;color:#fff!important}
+html body header.top .sbox input::placeholder{color:rgba(232,240,250,.7)!important}
+html body header.top .sbox input:focus{background:#fff!important;color:#102A43!important}html body header.top .sbox input:focus::placeholder{color:#7B8CA3!important}
+html body header.top .sbox svg,html body header.top .sbox .ic{color:rgba(232,240,250,.8)}
+html body header.top #gresults{color:#102A43}
+html body header.top .ux-envb,html body header.top .ux-ib{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.18)!important;color:#fff!important}
+html body header.top .rolep{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.14)!important;border-radius:10px;overflow:hidden}
+html body header.top .rolep>span{color:rgba(232,240,250,.7)!important}
+html body header.top .rolep button{background:transparent!important;color:#D5E1F2!important;border-color:rgba(255,255,255,.12)!important}
+html body header.top .rolep button.on,html body header.top .rolep button[aria-pressed="true"]{background:#fff!important;color:#0F2A4C!important}
+html body header.top .pers>span{color:rgba(232,240,250,.75)!important}
+html body header.top .pers select{background-color:rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.18)!important;color:#fff!important}html body header.top .pers select option,html body header.top .pers select optgroup{color:#102A43;background:#fff}
+html body header.top .nwrap .btn{background:transparent!important;color:#fff!important;border-color:rgba(255,255,255,.32)!important}html body header.top .nwrap .btn:hover{background:rgba(255,255,255,.1)!important}
+html body header.top .btn.dark{background:#fff!important;color:#0F2A4C!important;border-color:#fff!important}
+html body header.top .who b{color:#fff}html body header.top .who small{color:rgba(232,240,250,.7)}
+html body .shell>.em-wrap.em-app{display:flex!important;align-items:center;gap:10px;width:100%;box-sizing:border-box;background:#0B2545;padding:8px 14px;margin:0!important}
+html body .shell>.em-wrap.em-app .em-btn{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.16)!important;color:#fff!important}html body .shell>.em-wrap.em-app .em-logo{color:#fff!important}
+@media (max-width:1100px){html body header.top .rolep>span{display:none!important}html body header.top .pers>span{display:none!important}html body header.top .pers select{max-width:220px}}
+/* bandeau d'accueil */
+html body main .hello{background:radial-gradient(1200px 300px at 100% 0,rgba(47,111,219,.55),transparent 60%),linear-gradient(120deg,#0F2A4C 0%,#174C8F 70%,#2563C9 100%);color:#fff;border-radius:20px;padding:24px 28px 22px;margin-bottom:18px;box-shadow:0 14px 34px rgba(15,42,76,.22);position:relative;overflow:hidden}
+html body main .hello::after{content:"";position:absolute;right:-60px;bottom:-80px;width:280px;height:280px;border-radius:50%;background:rgba(255,199,44,.14);pointer-events:none}
+html body main .hello h1{color:#fff!important}html body main .hello p,html body main .hello small,html body main .hello>div:first-child>:not(h1):not(button):not(.btn){color:rgba(232,240,250,.88)!important}
+html body main .hello .btn{position:relative;z-index:1}html body main .hello .btn.ghost{background:rgba(255,255,255,.96)!important}
 
 /* zone de contenu */
 html body main.content{padding-bottom:84px}
