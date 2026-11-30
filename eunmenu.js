@@ -205,8 +205,33 @@ function html(where, act) {
 }
 const repaint = {};
 function place() {
-  document.querySelectorAll('.em-panel').forEach(p => { const b = p.parentElement && p.parentElement.querySelector('.em-btn'); if (!b) return; const r = b.getBoundingClientRect(); p.style.left = Math.max(8, r.left - 4) + 'px'; p.style.top = (r.bottom + 6) + 'px'; p.style.maxHeight = Math.max(200, window.innerHeight - r.bottom - 16) + 'px'; });
+  document.querySelectorAll('.em-panel').forEach(p => { const b = p.parentElement && p.parentElement.querySelector('.em-btn'); if (!b) return; const r = b.getBoundingClientRect(); p.style.left = Math.max(8, r.left - 4) + 'px'; p.style.top = (r.bottom + 6) + 'px'; p.style.maxHeight = Math.max(200, visH() - r.bottom - 16) + 'px'; });
 }
+/* hauteur réellement visible (tablette et mobile : barre du navigateur déduite) */
+function visH() { const v = window.visualViewport; return Math.min(window.innerHeight, v && v.height ? v.height : window.innerHeight); }
+['resize', 'orientationchange'].forEach(ev => window.addEventListener(ev, () => requestAnimationFrame(place)));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => requestAnimationFrame(place));
+/* défilement fluide au doigt : menu, tickets SIRH et tickets consultants SAP */
+(function touchCss() {
+  if (document.getElementById('eun-touch-css')) return;
+  const st = document.createElement('style'); st.id = 'eun-touch-css';
+  st.textContent = `
+.em-panel{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+html body #eun-alm,html body #eun-dk{height:100vh;height:100dvh;bottom:auto}
+html body #eun-dk .dk-body,html body #eun-alm .f-opsc,html body #eun-alm .f-aside,html body #eun-alm .f-list{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+html body #eun-dk .dk-body{padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+@media (max-width:1100px){html body #eun-alm .f-fcl.two{grid-template-columns:1fr!important}}
+@media (max-width:1100px),(pointer:coarse) and (max-width:1400px){
+ html body #eun-alm{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+ html body #eun-alm .f-shell{position:sticky;top:0;z-index:30}
+ html body #eun-alm .f-fcl,html body #eun-alm .f-list,html body #eun-alm .f-op,html body #eun-alm .f-obody,html body #eun-alm .f-opsc,html body #eun-alm .f-aside,html body #eun-alm .f-col1,html body #eun-alm .f-col2{overflow:visible!important;min-height:auto!important;max-height:none!important;flex:none!important}
+ html body #eun-alm .f-fcl{padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))!important}
+ html body #eun-alm .f-fcl,html body #eun-alm .f-fcl.two{grid-template-columns:minmax(0,1fr)!important}html body #eun-alm .f-col2,html body #eun-alm .f-op,html body #eun-alm .f-obody>*{min-width:0!important;max-width:100%}html body #eun-alm .f-fcl.two .f-col1{display:none!important}
+ html body #eun-alm .f-obody{grid-template-columns:minmax(0,1fr)!important}
+ html body #eun-alm .f-aside{border-left:0!important;border-top:1px solid var(--fbl2,#E5E9EC)}
+}`;
+  (document.head || document.documentElement).appendChild(st);
+})();
 function rp(h) { (repaint[h] || (() => {}))(); requestAnimationFrame(place); }
 
 /* ---------------- navigation ---------------- */
