@@ -84,7 +84,21 @@ function guard() {
   const c = E().C(+a); if (!c) return kick();
   if (S.uid != c.id || S.cmode) { fixing = true; S.cmode = null; S.uid = c.id; S.user = c; try { sessionStorage.setItem('pf_uid', c.id); } catch (e) {} E().render(); fixing = false; }
 }
-window.addEventListener('eun:render', () => { guard(); try { document.body.classList.toggle('eun-nosw', !!auth() && !isRHAuth()); } catch (e) {} });
+/* menu : « Aide » toujours en dernier ; « Administration SIRH » et « HR Future Lab » réservés aux RH */
+const ADMIN_SEC = /^(administration sirh|hris administration|hris-administration|hr future lab)/i, HELP_SEC = /^(aide|help|hilfe)$/i;
+const RH_ONLY_VIEWS = ['imp', 'audit', 'env', 'admin', 'wi'];
+const secName = n => { const b = n.querySelector('.nsb'); if (!b) return ''; let t = ''; b.childNodes.forEach(x => { if (x.nodeType === 3) t += x.textContent; }); return t.trim(); };
+function menu() {
+  if (!E() || !E().S || !E().S.uid) return;
+  let rh = false; try { rh = E().S.user && E().S.user.profil_acces === 'RH_ADMIN'; } catch (e) {}
+  if (!rh && RH_ONLY_VIEWS.includes(E().S.view)) { fixing = true; E().S.view = 'accueil'; E().render(); fixing = false; return; }
+  document.querySelectorAll('aside nav').forEach(nav => {
+    const secs = [...nav.querySelectorAll(':scope > .nsec')];
+    if (!rh) secs.filter(n => ADMIN_SEC.test(secName(n))).forEach(n => n.remove());
+    const help = secs.find(n => HELP_SEC.test(secName(n))); if (help && help.isConnected && nav.lastElementChild !== help) nav.appendChild(help);
+  });
+}
+window.addEventListener('eun:render', () => { guard(); menu(); try { document.body.classList.toggle('eun-nosw', !!auth() && !isRHAuth()); } catch (e) {} });
 
 /* formulaire « Connexion avec email et mot de passe » de l'application */
 window.addEventListener('submit', e => {
