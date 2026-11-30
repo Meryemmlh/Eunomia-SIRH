@@ -390,7 +390,7 @@ function onRender() {
 }
 window.addEventListener('eun:render', onRender);
 if (window.__EUN) setTimeout(onRender, 0);
-window.__IX_API = { xlsx: xlsxOf, buildRows, ensure };
+window.__IX_API = { xlsx: xlsxOf, buildRows, ensure, tab: () => st.tab || null, setTab: t => { st.tab = t || null; st.conn = null; } };
 
 function ensureCss() {
   if (document.getElementById('ix-css')) return;

@@ -10,8 +10,9 @@
 if (window.__EUN_BACK) return;
 const E = () => window.__EUN;
 let last = null, restoring = false, stack = [];
+const PROV = [];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const snap = () => { const S = E().S; return { v: S.view, id: S.id ?? null, tab: S.tab ?? null, gp: (window.__GP_API && window.__GP_API.state && window.__GP_API.state()) || '' }; };
+const snap = () => { const S = E().S; return { v: S.view, id: S.id ?? null, tab: S.tab ?? null, gp: (window.__GP_API && window.__GP_API.state && window.__GP_API.state()) || '', x: PROV.map(p => { try { return p.get(); } catch (e) { return null; } }) }; };
 const label = s => { try { const n = E().NAV.find(x => x[0] === s.v); if (s.v === 'fiche' && s.id != null) { const c = E().C(+s.id); if (c) return (c.prenom || '') + ' ' + (c.nom || ''); } return n && n[1] ? n[1] : 'page précédente'; } catch (e) { return 'page précédente'; } };
 function note() {
   try {
@@ -29,6 +30,7 @@ function back() {
   try {
     const S = E().S;
     if (window.__GP_API && window.__GP_API.restore && s.gp) window.__GP_API.restore(s.gp);
+    (s.x || []).forEach((v, i) => { try { PROV[i] && PROV[i].set(v); } catch (e) {} });
     S.tab = s.tab; E().go(s.v, s.id);
     if (S.tab !== s.tab) { S.tab = s.tab; E().render(); }
     last = JSON.stringify(snap());
@@ -48,5 +50,5 @@ document.addEventListener('click', e => { if (e.target.closest('#eun-back')) { e
 window.addEventListener('popstate', () => { if (stack.length) back(); });
 window.addEventListener('eun:render', () => setTimeout(note, 0));
 if (!document.getElementById('eun-back-css')) { const s = document.createElement('style'); s.id = 'eun-back-css'; s.textContent = `.eun-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;padding:6px 12px 6px 8px;border:1px solid #D8E3F0;background:#fff;border-radius:999px;font:600 13px system-ui,-apple-system,'Segoe UI',sans-serif;color:#1F63C6;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.eun-back:hover{background:#F2F7FE;border-color:#9DBCE8}.eun-back:focus-visible{outline:2px solid #1F63C6;outline-offset:2px}`; document.head.appendChild(s); }
-window.__EUN_BACK = { note, back, size: () => stack.length };
+window.__EUN_BACK = { note, back, size: () => stack.length, reg: (get, set) => PROV.push({ get, set }) };
 })();
