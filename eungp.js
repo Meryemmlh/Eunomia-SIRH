@@ -390,7 +390,7 @@ const LCSS = `.gp-letter{font-family:Georgia,'Times New Roman',serif;font-size:1
 /* ---------------- vues ---------------- */
 function headTabs() {
   const n1 = G().cases.filter(x => x.st !== 'Clôturée').length, n2 = G().env.filter(e => ['Envoyée', 'Consultée'].includes(ENVST(e))).length;
-  return `<div class="gp-tabs" role="tablist">${[['dos', 'Dossiers collaborateurs'], ['adm', 'Gestion administrative'], ['cas', 'Procédures en cours', n1], ['sig', 'Signatures électroniques', n2], ['acl', 'Habilitations et accès']].filter(t => t[0] === 'dos' || isRH()).map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-gp="tab" data-id="${k}">${esc(l)}${n ? ` <span class="gp-cnt">${n}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="gp-tabs" role="tablist">${[['dos', 'Dossiers collaborateurs'], ['adm', 'Gestion administrative'], ['cas', 'Procédures en cours', n1], ['sig', 'Signatures électroniques', n2], ['vm', 'Visites médicales'], ['acl', 'Habilitations et accès']].filter(t => t[0] === 'dos' || isRH() || (t[0] === 'vm' && me() && me().profil_acces === 'MANAGER')).map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-gp="tab" data-id="${k}">${esc(l)}${n ? ` <span class="gp-cnt">${n}</span>` : ''}</button>`).join('')}</div>`;
 }
 const ctyBadge = k => `<span class="gp-cc">${esc(CTYS[k].code)}</span>`;
 function admV() {
@@ -799,7 +799,7 @@ document.addEventListener('change', e => {
 });
 
 /* ---------------- greffe sur l'écran « Collaborateurs » ---------------- */
-function paint() { const h = document.getElementById('gp-host'); if (!h) return; h.innerHTML = `<div class="gp">${st.tab === 'adm' ? admV() : st.tab === 'sig' ? sigV() : st.tab === 'acl' ? aclV() : casV()}</div>`; bindPads(h); try { window.__EUN_BACK && window.__EUN_BACK.note(); } catch (e) {} }
+function paint() { const h = document.getElementById('gp-host'); if (!h) return; h.innerHTML = `<div class="gp">${st.tab === 'adm' ? admV() : st.tab === 'sig' ? sigV() : st.tab === 'acl' ? aclV() : st.tab === 'vm' ? (window.__SOUT ? window.__SOUT.vmView() : '') : casV()}</div>`; bindPads(h); try { window.__EUN_BACK && window.__EUN_BACK.note(); } catch (e) {} }
 function rename() { try { const N = E().NAV, n = N.find(x => x[0] === 'collabs'); if (n && n[1] !== 'Gestion du personnel') n[1] = 'Gestion du personnel'; } catch (e) {} }
 function onRender() {
   try {
@@ -808,7 +808,7 @@ function onRender() {
     ensure(); inbox(main);
     if (S().view !== 'collabs') return;
     ensureCss();
-    if (!isRH() && st.tab !== 'dos') st.tab = 'dos';
+    if (!isRH() && st.tab !== 'dos' && !(st.tab === 'vm' && me() && me().profil_acces === 'MANAGER')) st.tab = 'dos';
     main.querySelectorAll('.gp-head').forEach(x => x.remove());
     const ib = main.querySelector('#gp-inbox');
     (ib ? ib : main).insertAdjacentHTML(ib ? 'afterend' : 'afterbegin', `<div class="gp-head"><div class="gp-ey">Personnel</div><div class="gp-h1">Gestion du personnel</div>${headTabs()}</div>`);
@@ -822,6 +822,7 @@ function onRender() {
 }
 window.addEventListener('eun:render', onRender);
 if (window.__EUN) setTimeout(onRender, 0);
+window.__GP_TAB = () => st.tab;
 window.__GP_API = { PROC, TPL, CTYS, addJO, preavis, indLegale, noticeX, openSign,
   open: (tab, proc) => { st.tab = tab || 'adm'; st.proc = proc || null; try { E().go('collabs'); } catch (e) {} },
   state: () => S() && S().view === 'collabs' ? JSON.stringify([st.tab, st.cty, st.sec, st.proc, st.tpl, st.envId, st.envNew]) : '',

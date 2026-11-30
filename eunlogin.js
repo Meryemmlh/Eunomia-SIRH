@@ -14,6 +14,7 @@ const ACC = [
   { id: 1004, login: 'p.leroy@ent.fr', pw: 'Leroy-MGR26' },
   { id: 1008, login: 'y.petit@ent.fr', pw: 'Petit-COL26' },
   { id: 1009, login: 'c.bernard@ent.fr', pw: 'Bernard-COL26' },
+  { id: 1011, login: 'h.laurent@ent.fr', pw: 'Laurent-COL26' },
   { id: 'cand', login: 'candidat@eunomia.fr', pw: 'Candidat26' }
 ];
 window.__EUN_LOGIN = { accounts: ACC.map(a => ({ id: a.id, login: a.login })) };
@@ -122,10 +123,10 @@ function ensureAcl() {
 }
 let aclCss = '';
 /* message d'erreur explicite en cas de tentative d'accès à un autre dossier */
-function denied(kind, target) {
+function denied(kind, target, msg) {
   try { const D = E().DB, u = E().S.user; D.audit = D.audit || []; D.audit.unshift({ at: new Date().toISOString(), by: u ? u.prenom + ' ' + u.nom : '?', a: 'Accès refusé : tentative de consultation ' + (kind === 'mgr' ? 'd’un dossier hors de son équipe' : kind === 'view' ? 'd’une page non autorisée' : 'du dossier d’un autre collaborateur') + (target ? ' (' + target + ')' : '') }); E().save(); } catch (e) {}
   const old = document.getElementById('eun-403'); if (old) old.remove();
-  const T = kind === 'mgr' ? ['Accès refusé', 'Ce dossier n’appartient pas à votre équipe. En tant que manager, vous ne pouvez consulter que les dossiers de vos collaborateurs directs.'] : kind === 'view' ? ['Accès refusé', 'Cette page n’est pas ouverte à votre profil. Si vous en avez besoin, demandez l’accès à la DRH ou au service RH.'] : ['Accès refusé', 'Vous ne pouvez pas consulter la fiche d’un autre collaborateur : seul votre propre dossier vous est accessible.'];
+  const T = kind === 'mgr' ? ['Accès refusé', 'Ce dossier n’appartient pas à votre équipe. En tant que manager, vous ne pouvez consulter que les dossiers de vos collaborateurs directs.'] : kind === 'view' ? ['Accès refusé', 'Cette page n’est pas ouverte à votre profil. Si vous en avez besoin, demandez l’accès à la DRH ou au service RH.'] : ['Accès refusé', 'Vous ne pouvez pas consulter la fiche d’un autre collaborateur : seul votre propre dossier vous est accessible.']; if (msg) T[1] = msg;
   document.body.insertAdjacentHTML('beforeend', `<div id="eun-403" role="alertdialog" aria-modal="true" aria-labelledby="eun-403-t" aria-describedby="eun-403-d"><div class="e4-b"><span class="e4-i" aria-hidden="true">!</span><h2 id="eun-403-t">${T[0]}</h2><p id="eun-403-d">${T[1]}</p><small>Erreur 403 · tentative enregistrée dans le journal d’audit</small><div class="e4-r"><button type="button" class="btn" data-e403="close">${kind === 'mgr' ? 'Retour à mon équipe' : kind === 'view' ? 'Retour à l’accueil' : 'Retour à mon dossier'}</button></div></div></div>`);
   if (!document.getElementById('e403-css')) { const st = document.createElement('style'); st.id = 'e403-css'; st.textContent = '#eun-403{position:fixed;inset:0;z-index:10000;background:rgba(10,24,44,.55);display:flex;align-items:center;justify-content:center;padding:16px}#eun-403 .e4-b{background:#fff;border-radius:16px;max-width:440px;width:100%;padding:26px 26px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.3);border-top:5px solid #B42318}#eun-403 .e4-i{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#FDECEC;color:#B42318;font:800 26px system-ui,sans-serif}#eun-403 h2{margin:12px 0 6px;font-size:20px;color:#7A1A12}#eun-403 p{margin:0 0 8px;color:#33475B;font-size:14px;line-height:1.5}#eun-403 small{display:block;color:#64748B;font-size:11.5px;margin-bottom:14px}#eun-403 .e4-r{display:flex;justify-content:center}'; document.head.appendChild(st); }
   setTimeout(() => { const b = document.querySelector('#eun-403 [data-e403]'); if (b) b.focus(); }, 30);
@@ -153,7 +154,7 @@ document.addEventListener('click', e => {
   const id = b.getAttribute('data-v') === 'fiche' ? b.getAttribute('data-id') : b.getAttribute('data-v'); if (!id) return; const u = E().S.user, c = E().C(+id);
   const ok = id == u.id || (isMgr() && c && c.id_manager == u.id); if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); denied(isMgr() ? 'mgr' : 'coll', c ? c.prenom + ' ' + c.nom : ''); }
 }, true);
-window.__EUN_ACL = { DEF, NOGRANT, LT, allowed, grantsOf, deniesOf, defRestricted, ensure: ensureAcl, apply: () => { aclCss = '_'; collab(); } };
+window.__EUN_ACL = { denied, DEF, NOGRANT, LT, allowed, grantsOf, deniesOf, defRestricted, ensure: ensureAcl, apply: () => { aclCss = '_'; collab(); } };
 const onR = () => { css(); guard(); menu(); collab(); try { flag('eunNosw', !!auth() && !isRHAuth()); } catch (e) {} };
 window.addEventListener('eun:render', onR);
 setTimeout(() => { try { if (window.__EUN) onR(); } catch (e) {} }, 0);
@@ -171,6 +172,7 @@ window.addEventListener('submit', e => {
 /* l'écran d'accueil n'affiche plus le mot de passe commun */
 function tidy() {
   if (loggedIn() || inCand()) return;
+  try { const src = document.querySelector('.login [data-a="loginAs"][data-v="c.bernard@ent.fr"]'); if (src && !document.querySelector('.login [data-a="loginAs"][data-v="h.laurent@ent.fr"]')) { const h = (E() && E().DB.collabs.find(c => c.id == 1011)) || { prenom: 'Hugo', nom: 'LAURENT', intitule_poste: 'Commercial' }; const k = src.cloneNode(true); k.dataset.v = 'h.laurent@ent.fr'; k.querySelectorAll('.eun-cred').forEach(x => x.remove()); const w = document.createTreeWalker(k, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (t === 'Camille BERNARD') n.nodeValue = n.nodeValue.replace(t, h.prenom + ' ' + h.nom); else if (t === 'CB') n.nodeValue = n.nodeValue.replace(t, 'HL'); else if (/Contrôleu/.test(t)) n.nodeValue = n.nodeValue.replace(t, (h.intitule_poste || 'Commercial') + ' · service Ventes'); } k.querySelectorAll('img').forEach(i => i.remove()); src.after(k); } } catch (e) {}
   document.querySelectorAll('.login [data-a="loginAs"], .login [data-a="candMode"]').forEach(b => {
     if (b.querySelector('.eun-cred')) return; const a = b.dataset.a === 'candMode' ? ACC.find(x => x.id === 'cand') : find(b.dataset.v); if (!a) return;
     const t = b.querySelector('span:not(.av) small') || b.querySelector('small'); const host = t ? t.parentNode : b;
