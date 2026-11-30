@@ -198,12 +198,14 @@ function bilPdf() {
 }
 
 /* ===================== Module B : recrutement ===================== */
-const STL = { 'Nouvelle candidature': 'Nouveau', 'Préqualification': 'Présélectionné', 'Entretien RH': 'Entretien planifié', 'Recruté': 'Recruté (à intégrer)' };
+const STL = { 'Nouvelle candidature': 'Nouveau', 'Préqualification': 'Présélectionné', 'Entretien RH': 'Entretien planifié', 'Entretien manager': 'Entretien planifié', 'Offre': 'Offre envoyée', 'Recruté': 'Intégré', 'Recruté (à intégrer)': 'Intégré', 'Candidature reçue': 'Nouveau', 'Présélection': 'Présélectionné', 'Offre d’embauche': 'Offre envoyée', 'Embauche finalisée': 'Intégré', 'Candidature refusée': 'Refusé' };
+/* éléments où le texte n'est pas une étape : onglets, libellés de champ, en-têtes, colonne « Type » des entretiens */
+const skipNode = el => { if (!el || el.closest('textarea, input, .sx-keep, .tabs, [role=tablist], label, th, .kv-steps, h1')) return true; const td = el.closest('td'); if (td) { const tb = td.closest('table'), i = [...td.parentElement.children].indexOf(td), th = tb && tb.querySelectorAll('thead th')[i]; if (th && /type|offre|intitul/i.test(th.textContent)) return true; } return false; };
 function relabel(root) {
   if (!root) return; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), L = []; let n;
-  while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (!t) continue; const m = t.match(/^(→\s*|←\s*)?(.+?)$/); if (m && STL[m[2]] && !(n.parentElement && n.parentElement.closest('textarea, input, .sx-keep'))) L.push([n, (m[1] || '') + STL[m[2]], t]); }
+  while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (!t) continue; const m = t.match(/^(→\s*|←\s*)?(.+?)$/); if (m && STL[m[2]] && !skipNode(n.parentElement)) L.push([n, (m[1] || '') + STL[m[2]], t]); }
   L.forEach(([node, nv, t]) => { node.nodeValue = node.nodeValue.replace(t, nv); });
-  root.querySelectorAll('option').forEach(o => { if (STL[o.textContent.trim()]) o.textContent = STL[o.textContent.trim()]; });
+  root.querySelectorAll('option').forEach(o => { const t = o.textContent.trim(), sel = o.closest('select'); if (STL[t] && !(t === 'Offre' && sel && !/stage|etape|étape|stg/i.test((sel.name || '') + (sel.id || '') + (sel.getAttribute('aria-label') || '')))) o.textContent = STL[t]; });
 }
 const itvCount = new Map();
 function autoStage() {

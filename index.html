@@ -1140,7 +1140,7 @@ function cand(){const c=CD(S.id);if(!c||!canOffer(OF(c.offreId)))return ph('Acc�
  ${card('Faire avancer la candidature','<div class="mv">'+moveBtns(c)+'</div>')}
  ${card('Entretiens',`<div class="acts">${B('Planifier un entretien','modal',c.id,'sm','inter')}</div>`+tbl(['Date','Type','Durée','Interlocuteur','Évaluation',''],c.entretiens.map(i=>[fr(i.date)+' '+i.heure,i.type,i.duree+' min',esc(nm(C(i.interl))),i.eval?`<details><summary>Voir la grille</summary>${i.eval.crit.map(k=>`<div><b>${esc(k.l)}</b> : ${k.n}/5 ${esc(k.c)}</div>`).join('')}<div>Synthèse : ${esc(i.eval.syn)}</div></details>`:badge('À saisir','w'),LK(i.eval?'Modifier':'Saisir l’évaluation','modal',c.id+':'+i.id,'eval')]),'Aucun entretien planifié.'))}
  <div class="grid">${card('Notes d’entretien (RH et manager responsable)',`<form data-form="note"><label class="f wide"><span>Nouvelle note</span><textarea id="m_note" name="note"></textarea></label><div class="err"></div><button class="btn sm" type="submit">Ajouter la note</button></form>`+c.notes.map(n=>`<p><small>${frT(n.at)} · ${esc(n.by)}</small><br>${esc(n.text)}</p>`).join(''))}
- ${card('Historique des étapes',c.history.map(h=>`<div>${fr(h.at)} · ${h.stage} <small>(${esc(h.by)})</small></div>`).join('')+(c.motifRefus?`<p>Motif de refus : ${esc(c.motifRefus)}</p>`:''))}</div>`}
+ ${card('Historique des étapes',c.history.map(h=>`<div>${fr(String(h.at).slice(0,10))}${window.__hT&&window.__hT(h)?' '+window.__hT(h):''} · ${h.stage}${h.motif?' · motif : '+esc(h.motif):''} <small>(${esc(h.by)})</small></div>`).join('')+(c.motifRefus?`<p>Motif de refus : ${esc(c.motifRefus)}</p>`:''))}</div>`}
 
 /* ============ Onboarding ============ */
 function onb(){const ids=visible().map(c=>c.id),l=DB.onb.filter(o=>ids.includes(o.collabId));
@@ -1420,7 +1420,7 @@ const star=on=>`<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="tru
 const stars=n=>`<span class="stars" role="img" aria-label="Note ${n||0} sur 5">${[1,2,3,4,5].map(i=>star(i<=n)).join('')}</span>`;
 const starsEdit=(n,id)=>`<span class="stars">${[1,2,3,4,5].map(i=>`<button class="sbtn" data-a="rate" data-id="${id}" data-v="${i}" aria-label="${i} étoile${i>1?'s':''}">${star(i<=n)}</button>`).join('')}</span>`;
 const dl=a=>`<div class="dl">${a.map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div>`;
-const tl=a=>a.length?`<ol class="tl">${a.map(x=>`<li><span class="dot"></span><b>${esc(x.t)}</b> <small>${fr(x.d)}${x.by?' · '+esc(x.by):''}</small><p>${esc(x.x)}</p></li>`).join('')}</ol>`:empty('Aucun événement.');
+const tl=a=>a.length?`<ol class="tl">${a.map(x=>`<li><span class="dot"></span><b>${esc(x.t)}</b> <small>${fr(x.d)}${x.h?' '+x.h:''}${x.by?' · '+esc(x.by):''}</small><p>${esc(x.x)}</p></li>`).join('')}</ol>`:empty('Aucun événement.');
 const daysIn=c=>diff(TODAY,c.history[c.history.length-1].at);
 const procDays=c=>diff(['Refusé','Recruté'].includes(c.stage)?c.history[c.history.length-1].at:TODAY,c.dateCand);
 const recentEvents=n=>DB.collabs.flatMap(c=>c.events.map(e=>Object.assign({c},e))).filter(e=>e.date>=addD(TODAY,-n)&&e.date<=TODAY).sort((a,b)=>b.date.localeCompare(a.date));
@@ -1695,7 +1695,7 @@ function cand(){const c=CD(S.id);if(!c||!canOffer(OF(c.offreId)))return ph('Acc�
  if(T=='msg')b=card('Échanges avec le candidat',`<div class="acts" style="margin-bottom:12px">${B('Écrire un message','modal',c.id,'sm','msg')}</div><p class="note b">Simulation : aucun message n’est réellement envoyé, il est archivé dans la fiche.</p>`+c.msgs.slice().reverse().map(m=>`<div class="note" style="margin:10px 0"><small>${frT(m.at)} · ${esc(m.by)}${m.tpl?' · '+esc(m.tpl):''}</small><br><b>${esc(m.sujet)}</b><br>${esc(m.corps).replace(/\n/g,'<br>')}</div>`).join(''));
  if(T=='offre'){const f=c.offre;b=card('Proposition d’embauche',f?dl([['Salaire brut mensuel',eur(f.salaire)],['Équivalent annuel (12 mois)',eur(f.salaire*12)],['Prise de poste',fr(f.debut)],['Statut',sb(f.statut)],['Dernière mise à jour',fr(f.at)]])+(ok?`<div class="acts" style="margin-top:12px">${isRH()&&c.stage!='Recruté'?B('Modifier l’offre','modal',c.id,'sm ghost','offrec')+(f.statut=='Préparée'?B('Marquer envoyée','offS',c.id,'sm','Envoyée'):'')+(f.statut=='Envoyée'?B('Le candidat accepte','offS',c.id,'sm','Acceptée')+B('Le candidat refuse','offS',c.id,'sm danger','Refusée'):''):''}</div>`:''):empty('Aucune offre préparée.')+(isRH()&&c.stage=='Offre'?`<div class="acts">${B('Préparer l’offre','modal',c.id,'sm','offrec')}</div>`:'<p class="note">La RH prépare l’offre lorsque le candidat atteint l’étape « Offre ».</p>'))}
  if(T=='notes')b=card('Notes internes (RH et responsables de l’offre)',`<form data-form="note"><label class="f wide"><span>Nouvelle note</span><textarea id="m_note" name="note"></textarea></label><div class="err"></div><button class="btn sm" type="submit">Ajouter la note</button></form>`+c.notes.slice().reverse().map(n=>`<p><small>${frT(n.at)} · ${esc(n.by)}</small><br>${esc(n.text)}</p>`).join(''));
- if(T=='hist')b=card('Parcours dans le pipeline',tl(c.history.slice().reverse().map(h=>({t:h.stage,d:h.at,by:h.by})))+(c.motifRefus?`<p>Motif de refus : ${esc(c.motifRefus)}</p>`:''));
+ if(T=='hist')b=card('Parcours dans le pipeline',tl(c.history.slice().reverse().map(h=>({t:h.stage,d:String(h.at).slice(0,10),h:window.__hT?window.__hT(h):'',by:h.by,x:h.motif?'Motif de refus : '+h.motif:''})))+(c.motifRefus?`<p>Motif de refus : ${esc(c.motifRefus)}</p>`:''));
  return`<section class="card prof">${av(c,'lg')}<div class="pi"><h1>${esc(c.prenom+' '+c.nom)}</h1><p>Candidature : ${esc(o.titre)} · ${o.service} · ${o.lieu}</p><div class="acts">${sb(c.stage)}${pbar(c)} ${ok?starsEdit(c.rating,c.id):stars(c.rating)}${c.collabId?LK('Voir le dossier collaborateur','go',c.collabId,'fiche'):''}</div></div><div class="acts pa">${moveBtns(c)}${ok?B('Ajouter à un vivier','modal',c.id,'sm ghost','vivadd'):''}${B('‹ Retour','back','','sm ghost')}</div></section>
  <section class="card"><div class="tabs">${tabs.map(t=>`<button class="tab${T==t[0]?' on':''}" data-a="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div><div class="tb">${b}</div></section>`}
 
@@ -1793,7 +1793,7 @@ Object.assign(A,{
  reqNo(id){if(!isRH())return toast('Action réservée à la RH.','n');S.modal={t:'reqrefus',id:+id};render()},
  offOk(id){if(!isRH())return toast('Action réservée à la RH.','n');const o=OF(+id);o.statut='Ouverte';o.publication=TODAY;log('Offre approuvée : '+o.titre);save();toast('Offre approuvée et publiée.')},
  offNo(id){if(!isRH())return toast('Action réservée à la RH.','n');const o=OF(+id);o.statut='Brouillon';log('Offre renvoyée au manager : '+o.titre);save();toast('Offre renvoyée en brouillon.','w')},
- offSt(id,_,v){if(!isRH())return toast('Action réservée à la RH.','n');const o=OF(+id);o.statut=v;if(v=='Ouverte'&&!o.publication)o.publication=TODAY;log(`Offre ${v.toLowerCase()} : ${o.titre}`);save();toast('Offre : '+v+'.')},
+ offSt(id,_,v){if(!isRH())return toast('Action réservée à la RH.','n');const o=OF(+id);o.statut=v;if(v=='Ouverte'&&!o.publication)o.publication=TODAY;log(`Offre ${v=='Ouverte'?'publiée':v.toLowerCase()} : ${o.titre}`);save();toast('Offre : '+(v=='Ouverte'?'publiée':v.toLowerCase())+'.')},
  offS(id,_,v){if(!isRH())return toast('Action réservée à la RH.','n');const c=CD(+id);if(!c.offre)return;c.offre.statut=v;c.offre.at=TODAY;log(`Offre ${v.toLowerCase()} : ${c.prenom} ${c.nom}`);
   if(v=='Refusée'){c.offre=null;c.stage='Offre';moveCand(c.id,'Refusé','Offre déclinée par le candidat');return}save();toast(v=='Acceptée'?'Offre acceptée : vous pouvez passer le candidat à « Recruté ».':'Offre marquée comme envoyée.')},
  rate(id,_,v){const c=CD(+id);if(!canOffer(OF(c.offreId)))return;c.rating=c.rating==+v?0:+v;save();render()},
@@ -2392,7 +2392,7 @@ function suiviRec(){ensureV7();if(S.f.oid){const o=OF(+S.f.oid);if(o&&canOffer(o
 
 function trkOffer(o){const f=S.f,rh=isRH(),all=trkCands(o),fs=f.sfs||'',t=f.sdt||'cands',g=TRK_G.find(x=>x[0]==fs),q=norm(f.scq||'');
  const cnt=TRK_G.map(x=>all.filter(x[2]).length),tot=all.length||1;
- const acts=[rh?B(ic('edit')+' Modifier l’offre','modal',o.id,'sm','offre'):'',rh&&o.statut=='Ouverte'?B('Geler','offSt',o.id,'sm ghost','Gelée')+B('Marquer pourvue','offSt',o.id,'sm ghost','Pourvue'):'',rh&&['Gelée','Brouillon'].includes(o.statut)?B('Rouvrir','offSt',o.id,'sm ghost','Ouverte'):'',rh&&o.statut=='En approbation'?B('Approuver','offOk',o.id,'sm')+B('Renvoyer','offNo',o.id,'sm ghost'):'',o.statut=='Ouverte'?B(ic('plus')+' Ajouter un candidat','modal',o.id,'sm ghost','candnew'):'',B('Vue pipeline','pipe',o.id,'sm ghost')].join('');
+ const acts=[rh?B(ic('edit')+' Modifier l’offre','modal',o.id,'sm','offre'):'',rh&&o.statut=='Ouverte'?B('Geler','offSt',o.id,'sm ghost','Gelée')+B('Marquer pourvue','offSt',o.id,'sm ghost','Pourvue'):'',(rh&&o.statut=='Brouillon'?B('Publier','offSt',o.id,'sm','Ouverte'):'')+(rh&&o.statut=='Gelée'?B('Rouvrir','offSt',o.id,'sm ghost','Ouverte'):''),rh&&o.statut=='En approbation'?B('Approuver','offOk',o.id,'sm')+B('Renvoyer','offNo',o.id,'sm ghost'):'',o.statut=='Ouverte'?B(ic('plus')+' Ajouter un candidat','modal',o.id,'sm ghost','candnew'):'',B('Vue pipeline','pipe',o.id,'sm ghost')].join('');
  const head=`<button class="seeall trk-back" data-a="sclose">‹ Liste des offres</button>
  <section class="card trk-oh"><div class="trk-oi"><span class="li">${ic('briefcase')}</span><div><h1>${esc(o.titre)} ${sb(o.statut)}</h1><p>${trkRef(o)} · ${esc(SVN[o.service]||o.service)} · ${o.lieu} · ${o.contrat} · ${num(o.salMin/1000)} à ${num(o.salMax/1000)} k€ · ${o.nbPostes} poste(s)</p><p>Responsable <b>${esc(nm(C(o.managerId)))}</b> · recruteur <b>${esc(nm(C(o.recruteurId)))}</b> · ${o.publication?'publiée le '+fr(o.publication):'non publiée'}${o.cloture?' · clôture le '+fr(o.cloture):''}</p></div></div><div class="acts">${acts}</div></section>`;
  const strip=`<section class="card trk-strip"><div class="trk-steps"><button class="trk-s${!fs?' on':''}" data-a="sfs" data-v="" style="--sc:var(--ink)"><b>${all.length}</b><span>Toutes</span></button>${TRK_G.map((x,i)=>`<button class="trk-s${fs==x[0]?' on':''}" data-a="sfs" data-v="${x[0]}" style="--sc:${x[3]}"><b>${cnt[i]}</b><span>${x[1]}</span></button>`).join('')}</div>
@@ -5149,7 +5149,7 @@ function kvCandProc(c){const i=ST.indexOf(c.stage),ref=c.stage=='Refusé',dec=!!
   if(i<5)acts+=B('Refuser la candidature','move',c.id,'sm ghost','Refusé')}
  if(i==5&&c.collabId)acts+=`<span class="kv-hint">Dossier Core HR créé :</span>`+LK(esc(nm(C(c.collabId))),'go',c.collabId,'fiche');
  if(ref)acts+=`<span class="kv-hint">Candidature refusée${lastRef?' à l’étape « '+esc(KV_SL[lastRef]||lastRef)+' »':''}${c.motifRefus?' : '+esc(c.motifRefus):''}.</span>`;
- const hist=(c.history||[]).slice(-4).reverse().map(h=>`<li><b>${esc(KV_SL[h.stage]||h.stage)}</b><small>${fr(String(h.at).slice(0,10))} · ${esc(h.by||'')}</small></li>`).join('');
+ const hist=(c.history||[]).slice(-4).reverse().map(h=>`<li><b>${esc(KV_SL[h.stage]||h.stage)}</b><small>${fr(String(h.at).slice(0,10))}${window.__hT&&window.__hT(h)?' '+window.__hT(h):''} · ${esc(h.by||'')}</small>${h.motif?`<small>Motif : ${esc(h.motif)}</small>`:''}</li>`).join('');
  return`<section class="card kv-proc"><div class="kv-proch"><h2>Suivi du processus</h2><div class="acts">${acts}</div></div><ol class="kv-steps${ref?' ref':''}">${steps}</ol>${hist?`<details class="kv-ph"><summary>Derniers changements de statut</summary><ol class="kv-tl">${hist}</ol></details>`:''}</section>`}
 A.kvDec=id=>{const c=CD(+id);if(!c||!canOffer(OF(c.offreId)))return toast('Action non autorisée.','n');if(c.stage!='Entretien manager')return toast('La décision finale intervient après l’entretien manager.','w');c.decision='Retenu';c.history.push({at:TODAY,stage:'Décision finale : retenu',by:nm(S.user)});log('Décision finale (retenu) : '+c.prenom+' '+c.nom);save();toast('Décision enregistrée : candidat retenu. Préparez maintenant l’offre d’embauche.')};
 A.kvConv=id=>{const c=CD(+id);if(!c)return;if(!(c.offre&&c.offre.statut=='Acceptée'))return toast('L’offre doit avoir été acceptée par le candidat.','w');S.modal={t:'convert',id:c.id,cid:c.id};render()};
@@ -6758,7 +6758,7 @@ const star=on=>`<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="tru
 const stars=n=>`<span class="stars" role="img" aria-label="Rating ${n||0} out of 5">${[1,2,3,4,5].map(i=>star(i<=n)).join('')}</span>`;
 const starsEdit=(n,id)=>`<span class="stars">${[1,2,3,4,5].map(i=>`<button class="sbtn" data-a="rate" data-id="${id}" data-v="${i}" aria-label="${i} star${i>1?'s':''}">${star(i<=n)}</button>`).join('')}</span>`;
 const dl=a=>`<div class="dl">${a.map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div>`;
-const tl=a=>a.length?`<ol class="tl">${a.map(x=>`<li><span class="dot"></span><b>${esc(x.t)}</b> <small>${fr(x.d)}${x.by?' · '+esc(x.by):''}</small><p>${esc(x.x)}</p></li>`).join('')}</ol>`:empty('No event.');
+const tl=a=>a.length?`<ol class="tl">${a.map(x=>`<li><span class="dot"></span><b>${esc(x.t)}</b> <small>${fr(x.d)}${x.h?' '+x.h:''}${x.by?' · '+esc(x.by):''}</small><p>${esc(x.x)}</p></li>`).join('')}</ol>`:empty('No event.');
 const daysIn=c=>diff(TODAY,c.history[c.history.length-1].at);
 const procDays=c=>diff(['Rejected','Hired'].includes(c.stage)?c.history[c.history.length-1].at:TODAY,c.dateCand);
 const recentEvents=n=>DB.collabs.flatMap(c=>c.events.map(e=>Object.assign({c},e))).filter(e=>e.date>=addD(TODAY,-n)&&e.date<=TODAY).sort((a,b)=>b.date.localeCompare(a.date));
@@ -11673,7 +11673,7 @@ const star=on=>`<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="tru
 const stars=n=>`<span class="stars" role="img" aria-label="Bewertung ${n||0} von 5">${[1,2,3,4,5].map(i=>star(i<=n)).join('')}</span>`;
 const starsEdit=(n,id)=>`<span class="stars">${[1,2,3,4,5].map(i=>`<button class="sbtn" data-a="rate" data-id="${id}" data-v="${i}" aria-label="${i} Stern${i>1?'e':''}">${star(i<=n)}</button>`).join('')}</span>`;
 const dl=a=>`<div class="dl">${a.map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div>`;
-const tl=a=>a.length?`<ol class="tl">${a.map(x=>`<li><span class="dot"></span><b>${esc(x.t)}</b> <small>${fr(x.d)}${x.by?' · '+esc(x.by):''}</small><p>${esc(x.x)}</p></li>`).join('')}</ol>`:empty('Kein Ereignis.');
+const tl=a=>a.length?`<ol class="tl">${a.map(x=>`<li><span class="dot"></span><b>${esc(x.t)}</b> <small>${fr(x.d)}${x.h?' '+x.h:''}${x.by?' · '+esc(x.by):''}</small><p>${esc(x.x)}</p></li>`).join('')}</ol>`:empty('Kein Ereignis.');
 const daysIn=c=>diff(TODAY,c.history[c.history.length-1].at);
 const procDays=c=>diff(['Abgesagt','Eingestellt'].includes(c.stage)?c.history[c.history.length-1].at:TODAY,c.dateCand);
 const recentEvents=n=>DB.collabs.flatMap(c=>c.events.map(e=>Object.assign({c},e))).filter(e=>e.date>=addD(TODAY,-n)&&e.date<=TODAY).sort((a,b)=>b.date.localeCompare(a.date));
@@ -19588,11 +19588,11 @@ input:disabled,select:disabled,textarea:disabled{background:#F9FAFB!important;co
 .f textarea{min-height:76px;padding:8px 10px}
 @media(max-width:900px){#eun-sync{display:none!important}}
 </style>
-<script src="eundeck.js?v=20261130j"></script><script src="recrutement-plus.js?v=20261130j"></script>
-<script src="eunmenu.js?v=20261130j"></script>
-<script src="orgchart.js?v=20261130j"></script>
-<script src="tickets.js?v=20261130j"></script>
-<script src="bi.js?v=20261130j"></script>
-<script src="alm.js?v=20261130j"></script><script src="eunalmux.js?v=20261130j"></script><script src="eunprofile.js?v=20261130j"></script><script src="eunonb.js?v=20261130j"></script><script src="eunperf.js?v=20261130j"></script><script src="eunlogin.js?v=20261130j"></script><script src="eunpaie.js?v=20261130j"></script><script src="eunimp.js?v=20261130j"></script><script src="eunixpro.js?v=20261130j"></script><script src="eungp.js?v=20261130j"></script><script src="euncv.js?v=20261130j"></script><script src="euncand.js?v=20261130j"></script><script src="eunats.js?v=20261130j"></script><script src="eunsout.js?v=20261130j"></script><script src="eundemo.js?v=20261130j"></script><script src="eunback.js?v=20261130j"></script><script src="eunstyle.js?v=20261130j"></script>
+<script src="eundeck.js?v=20261201a"></script><script src="recrutement-plus.js?v=20261201a"></script>
+<script src="eunmenu.js?v=20261201a"></script>
+<script src="orgchart.js?v=20261201a"></script>
+<script src="tickets.js?v=20261201a"></script>
+<script src="bi.js?v=20261201a"></script>
+<script src="alm.js?v=20261201a"></script><script src="eunalmux.js?v=20261201a"></script><script src="eunprofile.js?v=20261201a"></script><script src="eunonb.js?v=20261201a"></script><script src="eunperf.js?v=20261201a"></script><script src="eunlogin.js?v=20261201a"></script><script src="eunpaie.js?v=20261201a"></script><script src="eunimp.js?v=20261201a"></script><script src="eunixpro.js?v=20261201a"></script><script src="eungp.js?v=20261201a"></script><script src="euncv.js?v=20261201a"></script><script src="euncand.js?v=20261201a"></script><script src="eunats.js?v=20261201a"></script><script src="eunsout.js?v=20261201a"></script><script src="eundemo.js?v=20261201a"></script><script src="eunb.js?v=20261201a"></script><script src="eunback.js?v=20261201a"></script><script src="eunstyle.js?v=20261201a"></script>
 </body></html>
 </body></html>
