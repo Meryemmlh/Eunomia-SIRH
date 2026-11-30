@@ -27,6 +27,10 @@ const norm = s => String(s || '').trim().toLowerCase();
 const find = l => ACC.find(a => a.login === norm(l));
 const PASS = 'demo2026';
 let allow = null;
+const AK = 'eun_auth';
+const auth = () => { try { return sessionStorage.getItem(AK); } catch (e) { return null; } };
+const setAuth = v => { try { if (v == null) sessionStorage.removeItem(AK); else sessionStorage.setItem(AK, String(v)); } catch (e) {} };
+const isRHAuth = () => { const a = auth(); if (!a || a === 'cand') return false; const c = E() && E().C(+a); return !!(c && c.profil_acces === 'RH_ADMIN'); };
 
 function dlg(acc, label) {
   close();
@@ -46,6 +50,7 @@ function dlg(acc, label) {
 }
 function close() { const o = document.getElementById('eun-lg'); if (o) o.remove(); }
 function enter(a) {
+  setAuth(a.id);
   if (a.id === 'cand') { const b = document.querySelector('[data-a="candMode"]'); if (b) { allow = b; b.click(); } return; }
   const c = E().C(a.id); if (!c) return;
   const b = document.querySelector(`[data-a="loginAs"][data-v="${c.email}"]`);
@@ -57,31 +62,54 @@ function enter(a) {
 window.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-a="loginAs"], [data-a="candMode"]'); if (!b) return;
   if (b === allow) { allow = null; return; }
-  if (loggedIn() || (inCand() && b.dataset.a === 'candMode')) return;
+  if (loggedIn() || inCand()) { if (b.dataset.a === 'candMode' && !isRHAuth() && !(inCand() && auth() === 'cand')) { e.preventDefault(); e.stopImmediatePropagation(); deny(); } return; }
   e.preventDefault(); e.stopImmediatePropagation();
   if (b.dataset.a === 'candMode') return dlg(ACC.find(a => a.id === 'cand'), T('Espace candidat', 'Candidate area', 'Bewerberbereich'));
   const a = find(b.dataset.v), c = a && E().C(a.id);
   dlg(a, c ? c.prenom + ' ' + c.nom + ' · ' + (c.intitule_poste || '') : '');
 }, true);
 
+/* changement de profil réservé au compte RH connecté */
+function deny() { try { E().toast(T('Changement de profil réservé aux comptes RH : déconnectez-vous pour changer de compte.', 'Switching profiles is reserved to HR accounts.', 'Profilwechsel nur für HR-Konten.'), 'w'); } catch (e) {} }
+window.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-a="rolev"]'); if (!b || isRHAuth()) return; if (auth() === 'cand' && !loggedIn()) return; e.preventDefault(); e.stopImmediatePropagation(); deny(); }, true);
+window.addEventListener('change', e => { const t = e.target; if (!t || !t.matches || !t.matches('[data-persona]') || isRHAuth()) return; e.preventDefault(); e.stopImmediatePropagation(); try { t.value = String(E().S.uid); } catch (x) {} deny(); }, true);
+let fixing = false;
+function guard() {
+  if (fixing || !E() || !E().S) return; const S = E().S, a = auth();
+  const kick = () => { fixing = true; setAuth(null); S.uid = null; S.user = null; S.cmode = null; try { sessionStorage.removeItem('pf_uid'); } catch (e) {} E().render(); fixing = false; };
+  if (!S.uid && !S.cmode) { if (a) setAuth(null); return; }
+  if (!a) return kick();                                   // connexion obligatoire
+  if (a === 'cand') { if (S.uid) return kick(); return; }  // le compte candidat reste dans l'espace candidat
+  if (isRHAuth()) return;                                  // RH : navigation libre entre les profils
+  const c = E().C(+a); if (!c) return kick();
+  if (S.uid != c.id || S.cmode) { fixing = true; S.cmode = null; S.uid = c.id; S.user = c; try { sessionStorage.setItem('pf_uid', c.id); } catch (e) {} E().render(); fixing = false; }
+}
+window.addEventListener('eun:render', () => { guard(); try { document.body.classList.toggle('eun-nosw', !!auth() && !isRHAuth()); } catch (e) {} });
+
 /* formulaire « Connexion avec email et mot de passe » de l'application */
 window.addEventListener('submit', e => {
   const f = e.target; if (!f || f.getAttribute('data-form') !== 'login') return;
   const em = f.querySelector('[name="email"]'), pw = f.querySelector('[name="pw"]'); if (!em || !pw) return;
   const a = find(em.value);
-  if (a && pw.value === a.pw) { if (a.id === 'cand') { e.preventDefault(); e.stopImmediatePropagation(); enter(a); return; } pw.value = PASS; return; }
+  if (a && pw.value === a.pw) { if (a.id === 'cand') { e.preventDefault(); e.stopImmediatePropagation(); enter(a); return; } setAuth(a.id); pw.value = PASS; return; }
   e.preventDefault(); e.stopImmediatePropagation(); pw.value = '';
   const er = f.querySelector('.err'); if (er) er.textContent = T('Identifiant ou mot de passe incorrect.', 'Incorrect username or password.', 'Benutzername oder Passwort falsch.');
 }, true);
 
 /* l'écran d'accueil n'affiche plus le mot de passe commun */
 function tidy() {
-  if (loggedIn()) return;
+  if (loggedIn() || inCand()) return;
+  document.querySelectorAll('.login [data-a="loginAs"], .login [data-a="candMode"]').forEach(b => {
+    if (b.querySelector('.eun-cred')) return; const a = b.dataset.a === 'candMode' ? ACC.find(x => x.id === 'cand') : find(b.dataset.v); if (!a) return;
+    const t = b.querySelector('span:not(.av) small') || b.querySelector('small'); const host = t ? t.parentNode : b;
+    const d = document.createElement('small'); d.className = 'eun-cred'; d.innerHTML = `<i>${esc(T('Identifiant', 'Username', 'Benutzer'))}</i> ${esc(a.login)}<br><i>${esc(T('Mot de passe', 'Password', 'Passwort'))}</i> ${esc(a.pw)}`; host.appendChild(d);
+  });
+  css();
   document.querySelectorAll('form[data-form="login"] label, form[data-form="login"] span, h3').forEach(n => {
     if (n.childNodes) n.childNodes.forEach(t => { if (t.nodeType === 3 && /demo2026/.test(t.textContent)) t.textContent = t.textContent.replace(/\s*\(?\s*(mot de passe|password|passwort)?\s*:?\s*demo2026\s*\)?/i, ''); });
   });
   document.querySelectorAll('form[data-form="login"] [name="email"]').forEach(i => { if (/s\.martin/.test(i.placeholder)) i.placeholder = T('prenom.nom@…', 'first.last@…', 'vorname.nachname@…'); });
-  const box = document.querySelector('.login .box > p'); if (box && !box.dataset.lg) { box.dataset.lg = 1; box.textContent = T('Choisissez votre profil puis saisissez vos identifiants. Vous pourrez ensuite changer de profil depuis le menu en haut de l’écran.', 'Choose your profile, then enter your credentials.', 'Profil wählen und Zugangsdaten eingeben.'); }
+  const box = document.querySelector('.login .box > p'); if (box && !box.dataset.lg) { box.dataset.lg = 1; box.textContent = T('Connexion obligatoire : choisissez votre profil puis saisissez l’identifiant et le mot de passe indiqués. Seuls les comptes RH peuvent ensuite passer d’un profil à l’autre.', 'Sign-in required: choose your profile and enter the credentials shown. Only HR accounts can then switch profiles.', 'Anmeldung erforderlich: Profil wählen und Zugangsdaten eingeben. Nur HR-Konten können das Profil wechseln.'); }
   const s = document.querySelector('form[data-form="login"]'); const d = s && s.closest('details'); if (d) { const sm = d.querySelector('summary'); if (sm && !sm.dataset.lg) { sm.dataset.lg = 1; sm.textContent = T('Se connecter avec un identifiant', 'Sign in with a username', 'Mit Benutzername anmelden'); } }
 }
 window.addEventListener('eun:render', () => setTimeout(tidy, 0));
@@ -91,6 +119,8 @@ if (document.readyState !== 'loading') setTimeout(tidy, 0); else document.addEve
 function css() {
   if (document.getElementById('eun-lg-css')) return;
   const s = document.createElement('style'); s.id = 'eun-lg-css'; s.textContent = `
+body.eun-nosw .pers,body.eun-nosw .rolep{display:none!important}
+.login .eun-cred{display:block;margin-top:4px;font-size:11.5px;line-height:1.45;color:#1F3A5F;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#F1F5FB;border-radius:6px;padding:3px 7px;width:max-content;max-width:100%}.login .eun-cred i{font-style:normal;font-family:inherit;color:#52667F;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;margin-right:3px}
 #eun-lg{position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
 #eun-lg .eun-lg-b{background:#fff;border-radius:16px;width:min(420px,100%);padding:24px;box-shadow:0 24px 60px rgba(15,23,42,.3);color:#102A43}
 #eun-lg h2{margin:0 0 4px;font-size:20px}#eun-lg p{margin:0 0 16px;color:#52667F;font-size:14px}
