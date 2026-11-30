@@ -9,7 +9,11 @@ const T = (fr, en, de) => LG() === 'en' ? en : LG() === 'de' ? de : fr;
 const toast = (m, k) => { try { window.__EUN.toast(m, k || 'o'); } catch (e) {} };
 let P = null;
 const cap = () => P || (P = (window.claude && typeof window.claude.use === 'function') ? Promise.resolve(window.claude.use('downloads')).catch(() => null) : Promise.resolve(null));
-window.__EUN_DL = cap(); // résolu dès le chargement, pour que le clic n'attende pas
+cap(); // résolu dès le chargement, pour que le clic n'attende pas
+// Les exports de l'application (bouton PowerPoint de chaque page, rapports…) passent par window.__EUN_DL :
+// on les redirige vers __EUN_SAVE pour qu'ils gardent leur type (.pptx et non .zip) et la fenêtre adaptée sur tablette et mobile.
+const SHIM = { save: o => Promise.resolve(window.__EUN_SAVE(o && o.filename, o && o.data)).then(ok => ({ status: ok ? 'handled' : 'declined' })) };
+window.__EUN_DL = Promise.resolve(SHIM);
 const viaLink = (name, blob) => { try { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); return true; } catch (e) { return false; } };
 const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 const viaTop = (name, blob) => { try { const t = window.top, d = t.document; if (!d || !d.body) return false; const u = t.URL.createObjectURL(blob), a = d.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; a.style.display = 'none'; d.body.appendChild(a); a.click(); a.remove(); setTimeout(() => { try { t.URL.revokeObjectURL(u); } catch (e) {} }, 15000); return true; } catch (e) { return false; } };
