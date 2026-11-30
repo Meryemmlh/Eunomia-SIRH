@@ -49,7 +49,46 @@ const civ = c => c && (c.genre === 'F' ? 'Madame' : 'Monsieur');
 const ancTxt = a => { const y = Math.floor(a), m = Math.floor((a - y) * 12); return (y ? y + ' an' + (y > 1 ? 's' : '') : '') + (y && m ? ' et ' : '') + (m ? m + ' mois' : '') || 'moins d’un mois'; };
 function preavis(c, at) { const a = yrs(c.date_embauche, at); if (isCadre(c)) return { m: 3, t: '3 mois (convention Syntec, cadres)' }; if (a >= 2) return { m: 2, t: '2 mois (article L. 1234-1 du Code du travail)' }; if (a >= .5) return { m: 1, t: '1 mois (article L. 1234-1 du Code du travail)' }; return { m: 0, t: 'selon la convention collective ou les usages (ancienneté inférieure à 6 mois)' }; }
 function indLegale(c, at) { const a = yrs(c.date_embauche, at), sal = +c.salaire_brut_mensuel || 0; if (a < 8 / 12) return 0; return Math.round((Math.min(a, 10) / 4 + Math.max(0, a - 10) / 3) * sal * 100) / 100; }
-const CO = { n: 'EUNOMIA SAS', a1: '12 rue de l’Innovation', a2: '75011 Paris', siret: 'SIRET 912 345 678 00017', sig: 'Anne ROBERT', sigT: 'Directrice des ressources humaines', ville: 'Paris' };
+/* ---------------- pays de l'entreprise ---------------- */
+const CTYS = {
+  FR: { n: 'France', code: 'FR', lang: 'fr', cur: 'EUR', fx: 1, law: 'Code du travail', co: { n: 'EUNOMIA SAS', a1: '12 rue de l’Innovation', a2: '75011 Paris', siret: 'SIRET 912 345 678 00017', sig: 'Anne ROBERT', sigT: 'Directrice des ressources humaines', ville: 'Paris' },
+    es: 'valable (articles 1366 et 1367 du Code civil, règlement eIDAS). Pour notifier une convocation ou un licenciement, la lettre recommandée électronique qualifiée a la même valeur que la LRAR (article L. 100 du Code des postes et des communications électroniques).' },
+  DE: { n: 'Allemagne', code: 'DE', lang: 'de', cur: 'EUR', fx: 1, law: 'BGB, KSchG, BetrVG', co: { n: 'EUNOMIA GmbH', a1: 'Friedrichstraße 68', a2: '10117 Berlin', siret: 'Amtsgericht Charlottenburg, HRB 234567 B', sig: 'Katrin VOGEL', sigT: 'Leiterin Personal', ville: 'Berlin' },
+    es: 'exclue pour la Kündigung et l’Aufhebungsvertrag, qui exigent un original signé à la main (§ 623 BGB), ainsi que pour l’Arbeitszeugnis (§ 109 al. 3 GewO). Elle est possible pour l’Abmahnung et la consultation du Betriebsrat.' },
+  CA: { n: 'Canada (Québec)', code: 'CA-QC', lang: 'fr', cur: 'CAD', fx: 1.6, law: 'Loi sur les normes du travail (LNT), Code civil du Québec', co: { n: 'EUNOMIA CANADA INC.', a1: '1000, rue De La Gauchetière Ouest, bureau 2400', a2: 'Montréal (Québec) H3B 4W5', siret: 'NEQ 1171234567', sig: 'Isabelle TREMBLAY', sigT: 'Directrice des ressources humaines', ville: 'Montréal' },
+    es: 'valable (Loi concernant le cadre juridique des technologies de l’information).' },
+  SG: { n: 'Singapour', code: 'SG', lang: 'en', cur: 'SGD', fx: 1.5, law: 'Employment Act 1968, Tripartite Guidelines', co: { n: 'EUNOMIA ASIA PTE. LTD.', a1: '1 Raffles Place, #20-01', a2: 'Singapore 048616', siret: 'UEN 202312345K', sig: 'Daniel LIM', sigT: 'HR Director', ville: 'Singapore' },
+    es: 'valable (Electronic Transactions Act 2010).' }
+};
+const CO = CTYS.FR.co;
+const ctyOf = c => !c ? 'FR' : c.site === 'Berlin' ? 'DE' : c.site === 'Montréal' ? 'CA' : c.site === 'Singapour' ? 'SG' : 'FR';
+const money = (v, cur, loc) => (+v || 0).toLocaleString(loc || 'fr-FR', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: loc ? 2 : 0 });
+const tc = s => String(s || '').toLowerCase().replace(/(^|[\s\-'’])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+const deL = s => s ? D(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '…';
+const enL = s => s ? D(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '…';
+const addWD = (s, n) => { let d = s, k = 0; while (k < n) { d = addD(d, 1); const w = D(d).getDay(); if (w && w !== 6) k++; } return d; };
+const LX = {
+  fr: { date: (v, d) => v + ', le ' + frL(d), obj: 'Objet', civ: c => civ(c), hello: c => civ(c) + ',', bye: c => 'Nous vous prions d’agréer, ' + civ(c) + ', l’expression de nos salutations distinguées.', dech: 'Remis en main propre contre décharge le ……………………   Signature du salarié :', fait: (v, d) => 'Fait à ' + v + ', le ' + frL(d), no: 'n°', noAdr: '[adresse]', emp: 'Pour l’employeur', sal: 'Le salarié', esig: 'Signé électroniquement le', ack: 'Signature du salarié (accusé de réception)', ackR: 'Accusé de réception électronique', wait: 'En attente de signature', ref: 'Signature refusée' },
+  de: { date: (v, d) => v + ', ' + deL(d), obj: 'Betreff', civ: c => c.genre === 'F' ? 'Frau' : 'Herrn', hello: c => (c.genre === 'F' ? 'Sehr geehrte Frau ' : 'Sehr geehrter Herr ') + tc(c.nom) + ',', helloBR: 'Sehr geehrte Damen und Herren,', brTo: '<b>An den Betriebsrat</b><br>der EUNOMIA GmbH<br>– im Hause –', bye: () => 'Mit freundlichen Grüßen', dech: 'Original erhalten am ……………………   Unterschrift Arbeitnehmer/in:', fait: (v, d) => v + ', den ' + deL(d), no: 'Nr.', noAdr: '[Anschrift]', emp: 'Arbeitgeber', sal: 'Arbeitnehmer/in', esig: 'Elektronisch unterzeichnet am', ack: 'Empfangsbestätigung Arbeitnehmer/in', ackR: 'Elektronische Empfangsbestätigung', wait: 'Unterschrift ausstehend', ref: 'Unterschrift verweigert' },
+  en: { date: (v, d) => v + ', ' + enL(d), obj: 'Subject', civ: c => c.genre === 'F' ? 'Ms' : 'Mr', hello: c => 'Dear ' + (c.genre === 'F' ? 'Ms ' : 'Mr ') + tc(c.nom) + ',', bye: () => 'Yours sincerely,', dech: 'Received by hand on ……………………   Employee’s signature:', fait: (v, d) => v + ', ' + enL(d), no: 'No.', noAdr: '[address]', emp: 'For the company', sal: 'Employee', esig: 'Electronically signed on', ack: 'Employee’s acknowledgement', ackR: 'Electronic acknowledgement of receipt', wait: 'Awaiting signature', ref: 'Signature declined' }
+};
+const qcWeeks = a => a < .25 ? 0 : a < 1 ? 1 : a < 5 ? 2 : a < 10 ? 4 : 8;
+const sgDays = a => a < .5 ? 1 : a < 2 ? 7 : a < 5 ? 14 : 28;
+const sgTxt = a => ({ 1: '1 day', 7: '1 week', 14: '2 weeks', 28: '4 weeks' })[sgDays(a)];
+const abf = c => { const a = yrs(c.date_embauche), y = Math.floor(a) + (a % 1 > .5 ? 1 : 0); return Math.round(y * .5 * (+c.salaire_brut_mensuel || 0)); };
+function noticeX(c, cty, id) {
+  const a = yrs(c.date_embauche), T = TODAY();
+  if (cty === 'DE') {
+    if (/probe/.test(id)) return { t: '2 semaines (§ 622 al. 3 BGB, période d’essai)', end: addD(T, 14) };
+    if (/frist/.test(id)) return { t: 'aucun (licenciement sans préavis, § 626 BGB)', end: T };
+    const S = [[20, 7], [15, 6], [12, 5], [10, 4], [8, 3], [5, 2], [2, 1]].find(x => a >= x[0]);
+    if (!S) { const e = D(addD(T, 28)), mid = iso(new Date(e.getFullYear(), e.getMonth(), 15, 12)), eom = iso(new Date(e.getFullYear(), e.getMonth() + 1, 0, 12)), x = iso(e); return { t: '4 semaines au 15 ou à la fin du mois (§ 622 al. 1 BGB)', end: x <= mid ? mid : eom }; }
+    const t = new Date(D(T).getFullYear(), D(T).getMonth() + S[1], 1, 12); return { t: S[1] + ' mois à la fin d’un mois civil (§ 622 al. 2 BGB, ' + S[0] + ' ans d’ancienneté ou plus)', end: iso(new Date(t.getFullYear(), t.getMonth() + 1, 0, 12)) };
+  }
+  if (cty === 'CA') { if (/cause/.test(id)) return { t: 'aucun en cas de faute grave (art. 82.1 LNT)', end: T }; const w = qcWeeks(a); return { t: w ? w + ' semaine' + (w > 1 ? 's' : '') + ' (art. 82 LNT)' : 'aucun (moins de 3 mois de service continu)', end: addD(T, w * 7 || 0) }; }
+  if (cty === 'SG') { if (/dis$|sg_dis/.test(id)) return { t: 'aucun (licenciement pour faute après due inquiry, section 14)', end: T }; const n = sgDays(a); return { t: { 1: '1 jour', 7: '1 semaine', 14: '2 semaines', 28: '4 semaines' }[n] + ' (section 10 de l’Employment Act, à défaut de clause contractuelle)', end: addD(T, n) }; }
+  const p = preavis(c); return { t: p.t, end: addM(T, p.m || 1) };
+}
 
 /* ---------------- procédures ---------------- */
 const SEC = [['lic', 'Licenciements'], ['san', 'Sanctions disciplinaires'], ['rup', 'Autres ruptures du contrat'], ['doc', 'Documents administratifs']];
@@ -101,8 +140,71 @@ const PROC = [
     steps: [['Accord du salarié', 'Toute modification d’un élément essentiel du contrat requiert son accord écrit.'], ['Rédaction', 'Préciser l’élément modifié, la date d’effet et la mention que les autres clauses restent inchangées.']], vig: [] }
 ];
 
+PROC.forEach(p => { p.cty = p.cty || 'FR'; });
+PROC.push(
+  /* ---------- Allemagne ---------- */
+  { id: 'de_abm', cty: 'DE', sec: 'san', t: 'Abmahnung (avertissement)', s: 'Préalable quasi indispensable à un licenciement pour motif comportemental (verhaltensbedingte Kündigung).', disc: true, tpl: ['abmahnung'],
+    steps: [['Décrire précisément le manquement', 'Date, heure et faits concrets ; un reproche général ne suffit pas.'], ['Exiger un changement (Rügefunktion)', 'Indiquer le comportement attendu à l’avenir.'], ['Annoncer les conséquences (Warnfunktion)', 'Préciser qu’en cas de récidive, le contrat pourra être résilié.'], ['Remettre avec une preuve de réception', 'Remise contre accusé de réception ou par messager. Aucune forme n’est imposée : la signature électronique est possible.'], ['Classer au dossier personnel', 'Le salarié peut y joindre une contre-déclaration (Gegendarstellung, § 83 al. 2 BetrVG).']],
+    vig: ['L’Abmahnung n’exige pas la consultation du Betriebsrat.', 'Son effet s’atténue avec le temps : pas de délai légal fixe, appréciation au cas par cas.'], dl: () => [['Délai', 'aucun délai légal : agir rapidement après les faits pour conserver l’effet d’avertissement']] },
+  { id: 'de_ord', cty: 'DE', sec: 'lic', t: 'Ordentliche Kündigung (licenciement avec préavis)', s: 'Licenciement ordinaire pour motif tenant à la personne, au comportement ou économique, avec le préavis légal ou conventionnel.', disc: false, tpl: ['br_anh', 'kuend_ord', 'zeugnis'],
+    steps: [['Vérifier la protection contre le licenciement', 'La KSchG s’applique après 6 mois d’ancienneté dans les établissements de plus de 10 salariés : le licenciement doit alors être socialement justifié (§ 1 KSchG).'], ['Repérer les protections particulières', 'Salariée enceinte (§ 17 MuSchG), personne lourdement handicapée (accord préalable de l’Integrationsamt, § 168 SGB IX), membre du Betriebsrat (§ 15 KSchG), congé parental.'], ['Motif économique : choix social', 'Sozialauswahl entre salariés comparables selon l’ancienneté, l’âge, les charges de famille et le handicap (§ 1 al. 3 KSchG).'], ['Consulter le Betriebsrat', 'Anhörung obligatoire avant tout licenciement, sous peine de nullité (§ 102 BetrVG). Le Betriebsrat dispose d’une semaine pour répondre.'], ['Rédiger et signer à la main', 'Forme écrite avec signature manuscrite originale ; courriel, fax et signature électronique sont exclus (§ 623 BGB). Le motif n’a pas à figurer dans la lettre.'], ['Prouver la remise', 'Remise en main propre devant témoin, par messager (Bote) ou Einwurf-Einschreiben. Le préavis court à compter de la réception.'], ['Après la remise', 'Le salarié a 3 semaines pour saisir le tribunal du travail (§ 4 KSchG). Remettre l’Arbeitszeugnis et l’Arbeitsbescheinigung (§ 312 SGB III).']],
+    vig: ['Préavis légal (§ 622 BGB) : 4 semaines au 15 ou à la fin du mois, porté de 1 à 7 mois selon l’ancienneté (2 à 20 ans).', 'Pas d’indemnité légale de licenciement, sauf offre au titre du § 1a KSchG (0,5 mois de salaire par année d’ancienneté) pour un motif économique.'],
+    dl: T => [['Avis du Betriebsrat', 'consultation lancée aujourd’hui : licenciement possible à partir du ' + frL(addD(T, 8)) + ' (délai d’une semaine)'], ['Action du salarié', 'Kündigungsschutzklage dans les 3 semaines suivant la réception (§ 4 KSchG)']] },
+  { id: 'de_frist', cty: 'DE', sec: 'lic', t: 'Außerordentliche fristlose Kündigung (licenciement sans préavis)', s: 'Rupture immédiate pour motif grave (wichtiger Grund), quand la poursuite du contrat jusqu’à la fin du préavis ne peut être exigée (§ 626 BGB).', disc: true, tpl: ['br_anh', 'kuend_frist', 'zeugnis'],
+    steps: [['Établir le motif grave', 'Vol, violence, refus de travail persistant… Une Abmahnung préalable reste en principe nécessaire, sauf faute particulièrement grave.'], ['Respecter le délai de 2 semaines', 'La lettre doit être reçue dans les 2 semaines suivant la connaissance des faits par l’employeur (§ 626 al. 2 BGB).'], ['Entendre le salarié en cas de soupçon', 'Pour un licenciement sur soupçon (Verdachtskündigung), l’audition préalable du salarié est obligatoire.'], ['Consulter le Betriebsrat', 'Il dispose de 3 jours pour faire part de ses objections (§ 102 al. 2 BetrVG).'], ['Lettre écrite signée à la main', 'Forme écrite obligatoire (§ 623 BGB). Prévoir à titre subsidiaire un licenciement ordinaire.'], ['Remettre et documenter', 'Remise en main propre devant témoin ou par messager.']],
+    vig: ['Sur demande du salarié, le motif doit lui être communiqué par écrit sans délai (§ 626 al. 2 BGB).'],
+    dl: T => [['Délai de 2 semaines', 'pour des faits connus aujourd’hui : lettre reçue au plus tard le ' + frL(addD(T, 14)) + ' (§ 626 al. 2 BGB)'], ['Avis du Betriebsrat', '3 jours'], ['Action du salarié', '3 semaines après la réception (§ 4 KSchG)']] },
+  { id: 'de_probe', cty: 'DE', sec: 'rup', t: 'Kündigung in der Probezeit (rupture pendant l’essai)', s: 'Pendant une période d’essai convenue de 6 mois au plus, préavis de 2 semaines (§ 622 al. 3 BGB).', disc: false, tpl: ['br_anh', 'kuend_probe'],
+    steps: [['Vérifier la période d’essai', 'Prévue au contrat, 6 mois au plus ; la KSchG ne s’applique pas encore.'], ['Consulter le Betriebsrat', 'Anhörung obligatoire même pendant l’essai (§ 102 BetrVG).'], ['Lettre écrite signée à la main', 'Forme écrite (§ 623 BGB) ; le préavis de 2 semaines peut se terminer à n’importe quelle date.'], ['Remettre avant la fin de l’essai', 'La lettre doit être reçue au plus tard le dernier jour de la période d’essai.']], vig: [],
+    dl: T => [['Préavis', '2 semaines : remise aujourd’hui, fin du contrat le ' + frL(addD(T, 14))]] },
+  { id: 'de_aufh', cty: 'DE', sec: 'rup', t: 'Aufhebungsvertrag (rupture d’un commun accord)', s: 'Accord des deux parties pour mettre fin au contrat, souvent avec une indemnité (Abfindung).', disc: false, tpl: ['aufhebung', 'zeugnis'],
+    steps: [['Négocier', 'Date de fin, indemnité, dispense d’activité, contenu du certificat.'], ['Informer des conséquences', 'Risque de période de carence pour l’allocation chômage (Sperrzeit, § 159 SGB III).'], ['Signer à la main', 'Forme écrite obligatoire (§ 623 BGB), signature électronique exclue. La consultation du Betriebsrat n’est pas requise.'], ['Fin du contrat', 'Inscription comme demandeur d’emploi (§ 38 SGB III), remise de l’Arbeitszeugnis.']],
+    vig: ['Pas de droit légal de rétractation, mais un accord obtenu sous pression peut être annulé (principe de négociation loyale).'], dl: () => [['Signature', 'pas de délai de réflexion légal ; fixer la date de fin en tenant compte du préavis pour limiter la Sperrzeit']] },
+  { id: 'de_zeug', cty: 'DE', sec: 'doc', t: 'Arbeitszeugnis (certificat de travail)', s: 'Droit du salarié à un certificat simple ou qualifié, rédigé de manière bienveillante (§ 109 GewO).', disc: false, tpl: ['zeugnis'],
+    steps: [['Choisir le type', 'Simple (nature et durée de l’emploi) ou qualifié (avec appréciation de la performance et du comportement), à la demande du salarié.'], ['Rédiger', 'Formulations usuelles codées ; appréciation bienveillante mais conforme à la réalité.'], ['Signer à la main', 'Forme électronique exclue (§ 109 al. 3 GewO) : papier à en-tête et signature originale.']], vig: [], dl: () => [['Remise', 'à la fin du contrat ; un certificat intermédiaire (Zwischenzeugnis) peut être demandé en cours de contrat']] },
+  /* ---------- Québec ---------- */
+  { id: 'qc_disc', cty: 'CA', sec: 'san', t: 'Avertissement écrit (progression des sanctions)', s: 'Mesure disciplinaire écrite, première étape de la gradation des sanctions.', disc: true, tpl: ['qc_avert'],
+    steps: [['Enquêter', 'Recueillir les faits et la version du salarié.'], ['Appliquer la gradation', 'Avertissement verbal, avertissement écrit, suspension, puis congédiement : la sanction doit être proportionnée.'], ['Remettre l’avis écrit', 'Daté et précis, avec les attentes et les conséquences d’une récidive ; la signature électronique est possible.'], ['Classer au dossier', 'Respecter, le cas échéant, la clause d’amnistie prévue par la politique interne ou la convention collective.']],
+    vig: ['En milieu syndiqué, la convention collective encadre la procédure et les délais (grief).'], dl: () => [['Délai', 'imposer la sanction dans un délai raisonnable après la connaissance des faits']] },
+  { id: 'qc_susp', cty: 'CA', sec: 'san', t: 'Suspension disciplinaire', s: 'Suspension sans solde d’une durée déterminée, après des avertissements restés sans effet.', disc: true, tpl: ['qc_susp'],
+    steps: [['Vérifier les mesures antérieures', 'La suspension suit généralement des avertissements écrits.'], ['Rencontrer le salarié', 'Lui permettre de donner sa version des faits.'], ['Remettre l’avis', 'Dates de la suspension, motifs, attentes et conséquences d’une récidive.'], ['Paie', 'Retenue correspondant aux jours de suspension.']], vig: [], dl: () => [['Délai', 'raisonnable après la connaissance des faits']] },
+  { id: 'qc_cause', cty: 'CA', sec: 'lic', t: 'Congédiement pour cause juste et suffisante', s: 'Fin d’emploi pour motif disciplinaire ou pour incompétence ; aucun avis n’est dû en cas de faute grave.', disc: true, tpl: ['qc_cause', 'qc_cert', 'qc_motifs'],
+    steps: [['Documenter la cause', 'Faute grave isolée, ou manquements répétés malgré la gradation des sanctions ; pour l’incompétence, attentes connues, soutien offert et délai raisonnable.'], ['Rencontrer le salarié', 'Lui exposer les reproches et entendre sa version.'], ['Remettre l’avis de congédiement', 'Motifs précis ; aucun avis de cessation n’est dû en cas de faute grave (art. 82.1 LNT).'], ['Remettre les documents', 'Sommes dues, indemnité de congés annuels et relevé d’emploi (Service Canada).'], ['Recours possible', 'Le salarié comptant 2 ans de service continu peut porter plainte auprès de la CNESST dans les 45 jours (art. 124 LNT).']], vig: [],
+    dl: () => [['Recours du salarié', 'plainte à la CNESST dans les 45 jours (art. 124 LNT), avec 2 ans de service continu'], ['Relevé d’emploi', 'dans les 5 jours suivant la fin de la période de paie de l’arrêt de rémunération']] },
+  { id: 'qc_cess', cty: 'CA', sec: 'lic', t: 'Cessation d’emploi avec avis (licenciement)', s: 'Fin d’emploi pour un motif économique ou une réorganisation, avec avis écrit ou indemnité compensatrice (art. 82 et 83 LNT).', disc: false, tpl: ['qc_cess', 'qc_cert'],
+    steps: [['Calculer l’avis', '1 semaine (3 mois à 1 an de service), 2 semaines (1 à 5 ans), 4 semaines (5 à 10 ans), 8 semaines (10 ans et plus).'], ['Délai de congé raisonnable', 'Le Code civil (art. 2091) peut imposer un délai plus long que le minimum de la LNT, selon l’ancienneté, l’âge et le poste.'], ['Remettre l’avis écrit', 'Ou verser une indemnité compensatrice égale au salaire habituel de la période (art. 83).'], ['Licenciement collectif', '10 salariés ou plus d’un même établissement sur 2 mois : avis au ministre de 8, 12 ou 16 semaines.'], ['Fin d’emploi', 'Relevé d’emploi ; certificat de travail sur demande.']],
+    vig: ['Une mise à pied de plus de 6 mois exige aussi l’avis de l’article 82.'], dl: () => [['Avis minimal', '1 à 8 semaines selon le service continu (art. 82 LNT)'], ['Licenciement collectif', 'avis au ministre de 8 semaines (10 à 99 salariés), 12 (100 à 299) ou 16 (300 et plus)']] },
+  { id: 'qc_fin', cty: 'CA', sec: 'doc', t: 'Documents de fin d’emploi', s: 'Relevé d’emploi, certificat de travail et énoncé des motifs.', disc: false, tpl: ['qc_cert', 'qc_motifs'],
+    steps: [['Relevé d’emploi', 'À produire auprès de Service Canada dans les 5 jours suivant la fin de la période de paie de l’arrêt de rémunération.'], ['Certificat de travail', 'Sur demande : nature et durée de l’emploi, sans appréciation de la qualité du travail ni de la conduite (art. 84 LNT).'], ['Énoncé des motifs', 'Le salarié comptant 3 mois de service continu peut demander par écrit les motifs de sa fin d’emploi dans les 15 jours qui suivent.']], vig: [], dl: () => [['Énoncé des motifs', 'demande du salarié dans les 15 jours suivant la fin d’emploi']] },
+  /* ---------- Singapour ---------- */
+  { id: 'sg_warn', cty: 'SG', sec: 'san', t: 'Warning letter (avertissement écrit)', s: 'Sanction écrite pour un manquement, avant des mesures plus lourdes.', disc: true, tpl: ['sg_warn'],
+    steps: [['Recueillir les faits', 'Témoignages et preuves ; entendre le salarié.'], ['Remettre la lettre', 'Faits, attentes, conséquences d’une récidive ; accusé de réception signé (signature électronique valable).'], ['Classer au dossier', 'Suivre l’évolution du comportement.']], vig: [], dl: () => [['Délai', 'aucun délai légal ; sanction rapide et proportionnée']] },
+  { id: 'sg_inq', cty: 'SG', sec: 'san', t: 'Due inquiry et suspension (enquête disciplinaire)', s: 'Enquête interne obligatoire avant toute sanction pour faute (section 14 de l’Employment Act).', disc: true, tpl: ['sg_inq', 'sg_warn', 'sg_dis'],
+    steps: [['Notifier les griefs', 'Lettre de convocation précisant les faits reprochés et la date de l’audition.'], ['Suspendre si nécessaire', 'Pendant l’enquête, suspension d’une semaine au plus, avec au moins la moitié du salaire ; si la faute n’est pas établie, le salaire retenu est restitué.'], ['Mener l’audition', 'Le salarié présente sa défense, ses preuves et ses témoins ; une personne neutre décide.'], ['Décider', 'Avertissement, rétrogradation, suspension sans salaire d’une semaine au plus, ou licenciement sans préavis (section 14).']], vig: [],
+    dl: T => [['Suspension', 'une semaine au plus : jusqu’au ' + frL(addD(T, 7)) + ' si elle commence aujourd’hui'], ['Audition', 'laisser un délai raisonnable pour préparer la défense']] },
+  { id: 'sg_dis', cty: 'SG', sec: 'lic', t: 'Dismissal for misconduct (licenciement pour faute)', s: 'Licenciement sans préavis, après une due inquiry concluant à la faute.', disc: true, tpl: ['sg_dis', 'sg_coe'],
+    steps: [['Due inquiry préalable', 'Sans enquête préalable, le licenciement risque d’être jugé abusif.'], ['Notifier par écrit', 'Motif, date d’effet, paiement du salaire dû.'], ['Paiement', 'Salaire dû payé le jour du licenciement ou dans les 3 jours (section 22).'], ['Recours', 'Plainte pour licenciement abusif auprès de la TADM dans le mois suivant le dernier jour de travail.'], ['Salarié étranger', 'Formulaire IR21 auprès de l’IRAS et annulation du titre de travail auprès du MOM.']], vig: [],
+    dl: () => [['Paiement du salaire dû', 'le jour du licenciement ou dans les 3 jours'], ['Recours', 'TADM dans le mois suivant le dernier jour']] },
+  { id: 'sg_not', cty: 'SG', sec: 'lic', t: 'Termination with notice (licenciement avec préavis)', s: 'Rupture par l’employeur avec le préavis du contrat ou, à défaut, celui de la section 10 de l’Employment Act.', disc: false, tpl: ['sg_notice', 'sg_coe'],
+    steps: [['Calculer le préavis', 'À défaut de clause contractuelle : 1 jour (moins de 26 semaines), 1 semaine (moins de 2 ans), 2 semaines (2 à 5 ans), 4 semaines (5 ans et plus).'], ['Choisir l’exécution', 'Préavis travaillé ou indemnité compensatrice (salary in lieu of notice, section 11).'], ['Respecter la non-discrimination', 'Tripartite Guidelines on Fair Employment Practices ; documenter le motif.'], ['Paiement final', 'Salaire et congés non pris versés à la fin du contrat.'], ['Recours', 'Plainte à la TADM dans le mois suivant le dernier jour.']], vig: [],
+    dl: () => [['Préavis', 'selon le contrat ou la section 10 (1 jour à 4 semaines)'], ['Recours', 'TADM dans le mois suivant le dernier jour']] },
+  { id: 'sg_retr', cty: 'SG', sec: 'lic', t: 'Retrenchment (licenciement économique)', s: 'Suppression de poste pour sureffectif, selon les Tripartite Guidelines.', disc: false, tpl: ['sg_retr', 'sg_coe'],
+    steps: [['Préavis et consultation', 'Informer le syndicat le cas échéant ; respecter le préavis contractuel.'], ['Indemnité', 'Retrenchment benefit à partir de 2 ans de service : usage de 2 semaines à 1 mois de salaire par année de service.'], ['Notifier le MOM', 'Mandatory Retrenchment Notification dans les 5 jours ouvrables suivant l’information du salarié (employeurs d’au moins 10 salariés).'], ['Accompagnement', 'Orientation vers Workforce Singapore.']], vig: [],
+    dl: T => [['Notification au MOM', 'au plus tard le ' + frL(addWD(T, 5)) + ' si le salarié est informé aujourd’hui']] },
+  { id: 'sg_fin', cty: 'SG', sec: 'doc', t: 'Documents de fin d’emploi', s: 'Certificat d’emploi, formalités fiscales et dernière cotisation CPF.', disc: false, tpl: ['sg_coe'],
+    steps: [['Certificate of employment', 'Sur demande, attestant du poste et des dates.'], ['IR21 (salarié étranger)', 'Prévenir l’IRAS au moins 1 mois avant la fin d’emploi et retenir les sommes dues.'], ['Dernière cotisation CPF', 'Sur la dernière paie, pour les citoyens et résidents permanents.']], vig: [], dl: () => [['IR21', 'au moins 1 mois avant la fin d’emploi']] }
+);
+
 /* ---------------- modèles de courrier ---------------- */
-const MODE = { lrar: 'Lettre recommandée avec avis de réception', mp: 'Remise en main propre contre décharge', mail: 'Courrier électronique' };
+const MODES = {
+  FR: { lrar: 'Lettre recommandée avec avis de réception', lre: 'Lettre recommandée électronique qualifiée', mp: 'Remise en main propre contre décharge', mail: 'Courrier électronique', esign: 'Signature électronique (DocuSign)' },
+  DE: { bote: 'Persönliche Übergabe oder Bote, mit Empfangsbestätigung', einwurf: 'Einwurf-Einschreiben', mail: 'E-Mail', esign: 'Elektronische Signatur (DocuSign)' },
+  CA: { poste: 'Poste recommandée (signature à la livraison)', mp: 'Remise en main propre', mail: 'Courriel', esign: 'Signature électronique (DocuSign)' },
+  SG: { post: 'Registered post', hand: 'By hand, with acknowledgement', mail: 'Email', esign: 'Electronic signature (DocuSign)' }
+};
+const MODE = MODES.FR;
+const modeL = (tid, k) => ((MODES[(TPL[tid] || {}).cty || 'FR']) || MODE)[k] || MODE[k] || k;
+const REG = ['lrar', 'lre', 'einwurf', 'poste', 'post'], HAND = ['mp', 'bote', 'hand'], ELEC = ['mail', 'lre'];
 const TPL = {
   conv_lic: { t: 'Convocation à un entretien préalable à un éventuel licenciement', f: ['dateEnt', 'heure', 'lieu', 'mapc'], mode: 'lrar' },
   conv_san: { t: 'Convocation à un entretien préalable à une sanction disciplinaire', f: ['dateEnt', 'heure', 'lieu', 'faits'], mode: 'lrar' },
@@ -130,8 +232,37 @@ const TPL = {
   avenant: { t: 'Avenant au contrat de travail', f: ['newPoste', 'newSal', 'dateEffet'], mode: 'mp', noObj: true }
 };
 const FLD = { dateEnt: ['Date de l’entretien', 'date'], heure: ['Heure', 'time'], lieu: ['Lieu', 'text'], faits: ['Faits reprochés ou situation', 'area'], dateFaits: ['Date des faits', 'date'], expl: ['Explications du salarié lors de l’entretien', 'area'], mapc: ['Mise à pied conservatoire', 'check'], dispense: ['Dispense de préavis', 'check'], dateAvis: ['Date de l’avis d’inaptitude', 'date'], origine: ['Origine de l’inaptitude', 'sel', [['np', 'non professionnelle'], ['pro', 'professionnelle']]], motifEco: ['Motif économique', 'area'], csp: ['Contrat de sécurisation professionnelle proposé', 'check'], postes: ['Recherches de reclassement effectuées', 'area'], mapDu: ['Début de la mise à pied', 'date'], mapJours: ['Durée (jours)', 'number'], newPoste: ['Nouveau poste', 'text'], newSal: ['Nouvelle rémunération brute mensuelle (€)', 'number'], dateAbs: ['Absence depuis le', 'date'], delai: ['Délai accordé (jours, 15 minimum)', 'number'], prevenance: ['Délai de prévenance', 'text'], dateDem: ['Date de réception de la démission', 'date'], dateSortie: ['Date de fin du contrat', 'date'], montant: ['Montant du solde (€)', 'number'], dateEffet: ['Date d’effet', 'date'] };
+Object.assign(TPL, {
+  abmahnung: { cty: 'DE', lang: 'de', t: 'Abmahnung', f: ['faits', 'dateFaits'], mode: 'bote', es: 'ok' },
+  br_anh: { cty: 'DE', lang: 'de', t: 'Anhörung des Betriebsrats zur beabsichtigten Kündigung (§ 102 BetrVG)', f: ['art', 'faits', 'termin'], mode: 'bote', es: 'ok', toBR: true },
+  kuend_ord: { cty: 'DE', lang: 'de', t: 'Ordentliche Kündigung des Arbeitsverhältnisses', f: ['termin', 'dispense'], mode: 'bote', es: 'no' },
+  kuend_frist: { cty: 'DE', lang: 'de', t: 'Außerordentliche fristlose Kündigung', f: ['dateFaits'], fl: { dateFaits: 'Date de connaissance des faits' }, mode: 'bote', es: 'no' },
+  kuend_probe: { cty: 'DE', lang: 'de', t: 'Kündigung in der Probezeit', f: ['termin'], mode: 'bote', es: 'no' },
+  aufhebung: { cty: 'DE', lang: 'de', t: 'Aufhebungsvertrag', f: ['termin', 'montant', 'dispense'], fl: { montant: 'Abfindung brute (€)' }, mode: 'bote', es: 'no', noObj: true, two: true },
+  zeugnis: { cty: 'DE', lang: 'de', t: 'Arbeitszeugnis', f: ['termin', 'aufgaben', 'bewertung'], mode: 'bote', es: 'no', noObj: true },
+  qc_avert: { cty: 'CA', lang: 'fr', t: 'Avis disciplinaire : avertissement écrit', f: ['faits', 'dateFaits'], mode: 'mp', es: 'ok' },
+  qc_susp: { cty: 'CA', lang: 'fr', t: 'Avis de suspension disciplinaire', f: ['dateEnt', 'faits', 'mapDu', 'mapJours'], fl: { dateEnt: 'Date de la rencontre', mapDu: 'Début de la suspension' }, mode: 'mp', es: 'ok' },
+  qc_cause: { cty: 'CA', lang: 'fr', t: 'Avis de congédiement', f: ['dateEnt', 'faits'], fl: { dateEnt: 'Date de la rencontre' }, mode: 'poste', es: 'ok' },
+  qc_cess: { cty: 'CA', lang: 'fr', t: 'Avis de cessation d’emploi', f: ['termin', 'motifEco', 'dispense'], fl: { motifEco: 'Motif (réorganisation, manque de travail…)', dispense: 'Indemnité compensatrice au lieu de l’avis travaillé' }, mode: 'poste', es: 'ok' },
+  qc_cert: { cty: 'CA', lang: 'fr', t: 'Certificat de travail', f: ['termin'], mode: 'mp', es: 'ok', noObj: true },
+  qc_motifs: { cty: 'CA', lang: 'fr', t: 'Énoncé des motifs de la fin d’emploi', f: ['dateDem', 'termin', 'faits'], fl: { dateDem: 'Date de la demande du salarié', faits: 'Motifs de la fin d’emploi' }, mode: 'poste', es: 'ok' },
+  sg_warn: { cty: 'SG', lang: 'en', t: 'Warning Letter', f: ['faits', 'dateFaits'], mode: 'hand', es: 'ok' },
+  sg_inq: { cty: 'SG', lang: 'en', t: 'Notice of Disciplinary Inquiry', f: ['faits', 'dateFaits', 'dateEnt', 'heure', 'lieu', 'mapc'], fl: { dateEnt: 'Date de l’audition', mapc: 'Suspension pendant l’enquête (demi-salaire, 1 semaine au plus)' }, mode: 'hand', es: 'ok' },
+  sg_dis: { cty: 'SG', lang: 'en', t: 'Dismissal for Misconduct', f: ['dateEnt', 'faits'], fl: { dateEnt: 'Date de l’audition' }, mode: 'hand', es: 'ok' },
+  sg_notice: { cty: 'SG', lang: 'en', t: 'Termination of Employment', f: ['termin', 'dispense'], fl: { dispense: 'Salary in lieu of notice (préavis non travaillé)' }, mode: 'hand', es: 'ok' },
+  sg_retr: { cty: 'SG', lang: 'en', t: 'Notice of Retrenchment', f: ['termin', 'motifEco', 'montant'], fl: { montant: 'Retrenchment benefit (SGD)', motifEco: 'Raison économique' }, mode: 'hand', es: 'ok' },
+  sg_coe: { cty: 'SG', lang: 'en', t: 'Certificate of Employment', f: ['termin'], mode: 'hand', es: 'ok', noObj: true }
+});
+Object.assign(FLD, { termin: ['Date de fin du contrat', 'date'], art: ['Type de licenciement envisagé', 'sel', [['ord', 'ordentlich (avec préavis)'], ['frist', 'außerordentlich (sans préavis)']]], aufgaben: ['Missions principales', 'area'], bewertung: ['Appréciation', 'sel', [['1', 'très bien (sehr gut)'], ['2', 'bien (gut)'], ['3', 'satisfaisant (befriedigend)']]] });
+(() => { const W = ['conv_lic', 'conv_san', 'conv_eco', 'lic_cr', 'lic_fg', 'lic_fl', 'lic_ip', 'lic_in', 'lic_eco', 'reclass', 'map_disc', 'mise_dem']; Object.keys(TPL).forEach(k => { const t = TPL[k]; t.cty = t.cty || 'FR'; t.lang = t.lang || 'fr'; t.es = t.es || (W.includes(k) ? 'warn' : 'ok'); }); })();
+const esReason = tid => { const t = TPL[tid]; if (!t) return ''; if (t.es === 'no') return tid === 'zeugnis' ? 'Forme électronique exclue pour l’Arbeitszeugnis (§ 109 al. 3 GewO) : imprimez, signez à la main et remettez l’original.' : 'Forme électronique exclue (§ 623 BGB) : la lettre doit être signée à la main et remise en original (messager ou remise contre accusé). Une signature électronique, même qualifiée, rendrait l’acte nul.'; if (t.es === 'warn') return 'L’enveloppe de signature ne remplace pas la notification légale : envoyez aussi la lettre en LRAR, en lettre recommandée électronique qualifiée ou en remise contre décharge. La signature du salarié vaut ici accusé de réception.'; return ''; };
 function defaults(c, tid) {
   const T = TODAY(), sent = nextOuvrable(T), ent = addJO(addD(sent, 1), 5), pre = preavis(c, T), a = yrs(c.date_embauche, T), dpres = a < 8 / 365 ? '24 heures' : a < 1 / 12 ? '48 heures' : a < .25 ? '2 semaines' : '1 mois';
+  const TT = TPL[tid] || {}, cy = TT.cty || 'FR', K = CTYS[cy], fx = K.fx, sal = (+c.salaire_brut_mensuel || 0) * fx;
+  const xtra = cy === 'FR' ? { termin: addM(T, pre.m || 1) } : { termin: noticeX(c, cy, tid).end, lieu: K.co.a1 + ', ' + K.co.a2, dateEnt: cy === 'SG' ? addWD(T, 3) : addD(T, 3), montant: cy === 'DE' ? abf(c) : cy === 'SG' ? Math.round(sal * Math.max(0, Math.floor(a))) : '', mapDu: addD(T, 3), mapc: false };
+  return Object.assign({ art: 'ord', aufgaben: '', bewertung: '2' }, defaultsFR(c, tid, T, sent, ent, pre, a, dpres), xtra);
+}
+function defaultsFR(c, tid, T, sent, ent, pre, a, dpres) {
   return { dateEnt: ent, heure: '10:00', lieu: CO.a1 + ', ' + CO.a2 + ' (salle Concorde)', faits: '', dateFaits: addD(T, -7), expl: '', mapc: tid === 'lic_fg' || tid === 'lic_fl', dispense: false, dateAvis: addD(T, -20), origine: 'np', motifEco: '', csp: true, postes: '', mapDu: addJO(T, 3), mapJours: 3, newPoste: c.intitule_poste || '', newSal: c.salaire_brut_mensuel || '', dateAbs: addD(T, -5), delai: 15, prevenance: dpres, dateDem: T, dateSortie: addM(T, pre.m || 1), montant: '', dateEffet: addM(T.slice(0, 7) + '-01', 1) };
 }
 function body(tid, c, d) {
@@ -164,44 +295,114 @@ function body(tid, c, d) {
     visite: [`À la suite de votre absence, vous devez bénéficier d’une visite médicale de reprise auprès du service de prévention et de santé au travail (article R. 4624-31 du Code du travail).`, `Ce rendez-vous est fixé le ${frL(d.dateEnt)} à ${d.heure || '…'}, ${d.lieu || '…'}. Le temps de la visite est considéré comme du temps de travail.`],
     avenant: [`Entre ${CO.n}, ${CO.a1}, ${CO.a2}, représentée par ${CO.sig}, ${CO.sigT}, et ${M} ${nm(c)}, il est convenu ce qui suit.`, `Article 1 : à compter du ${frL(d.dateEffet)}, ${M} ${(c.nom || '').toUpperCase()} occupera le poste de ${d.newPoste || '…'}${d.newSal ? ', moyennant une rémunération brute mensuelle de ' + eur(d.newSal) : ''}.`, `Article 2 : les autres clauses du contrat de travail demeurent inchangées.`, `Fait en deux exemplaires originaux, dont un remis au salarié.`]
   };
-  return L[tid] || [];
+  return L[tid] || (BX[tid] ? BX[tid](c, d) : []);
 }
+
+/* ---------------- textes Allemagne, Québec, Singapour ---------------- */
+const nmT = c => (c.prenom || '') + ' ' + tc(c.nom);
+const PR = c => c.genre === 'F' ? { S: 'Sie', s: 'sie', d: 'ihr', P: 'Ihr', p: 'ihre', n: 'Frau', dat: 'Frau' } : { S: 'Er', s: 'er', d: 'ihm', P: 'Sein', p: 'seine', n: 'Herr', dat: 'Herrn' };
+const MELD = 'Zur Aufrechterhaltung ungekürzter Ansprüche auf Arbeitslosengeld sind Sie verpflichtet, sich spätestens drei Monate vor Beendigung des Arbeitsverhältnisses persönlich bei der Agentur für Arbeit arbeitsuchend zu melden; liegen zwischen der Kenntnis des Beendigungszeitpunkts und der Beendigung weniger als drei Monate, hat die Meldung innerhalb von drei Tagen nach Kenntnis zu erfolgen (§ 38 Abs. 1 SGB III).';
+const BRS = 'Der Betriebsrat wurde vor Ausspruch der Kündigung ordnungsgemäß angehört (§ 102 BetrVG).';
+const RUECK = 'Bitte geben Sie sämtliche Arbeitsmittel und Unterlagen des Unternehmens spätestens an Ihrem letzten Arbeitstag zurück.';
+const fx = (d, de) => (d.faits || (de === 'de' ? '[Sachverhalt genau beschreiben: Datum, Ort, beteiligte Personen, Folgen]' : de === 'en' ? '[describe the facts precisely: date, place, persons involved, consequences]' : '[décrire précisément les faits : date, lieu, personnes, conséquences]')).trim().replace(/\.$/, '');
+const BX = {
+  abmahnung: (c, d) => [`am ${deL(d.dateFaits)} haben Sie folgendes Fehlverhalten gezeigt: ${fx(d, 'de')}.`, `Mit diesem Verhalten haben Sie gegen Ihre arbeitsvertraglichen Pflichten verstoßen. Wir mahnen Sie hiermit ausdrücklich ab und fordern Sie auf, Ihre Pflichten aus dem Arbeitsvertrag künftig ordnungsgemäß zu erfüllen.`, `Wir weisen Sie darauf hin, dass Sie im Wiederholungsfall mit weiteren arbeitsrechtlichen Konsequenzen bis hin zur Kündigung Ihres Arbeitsverhältnisses rechnen müssen.`, `Eine Kopie dieses Schreibens wird zu Ihrer Personalakte genommen. Sie haben das Recht, eine Gegendarstellung abzugeben, die ebenfalls zur Personalakte genommen wird (§ 83 Abs. 2 BetrVG).`],
+  br_anh: (c, d) => { const p = PR(c), fr = d.art === 'frist'; return [`wir beabsichtigen, das Arbeitsverhältnis mit ${p.dat} ${nmT(c)}, geboren am ${deL(c.date_naissance)}, beschäftigt seit dem ${deL(c.date_embauche)} als ${c.intitule_poste || '…'}, ${fr ? 'außerordentlich und fristlos aus wichtigem Grund, hilfsweise ordentlich zum nächstmöglichen Termin,' : 'ordentlich zum ' + deL(d.termin) + ', hilfsweise zum nächstmöglichen Termin,'} zu kündigen.`, `Die Kündigung stützt sich auf folgende Gründe: ${fx(d, 'de')}.`, `Die Sozialdaten (Familienstand, Unterhaltspflichten, eine etwaige Schwerbehinderung) entnehmen Sie bitte der beigefügten Übersicht aus der Personalakte.`, `Wir bitten Sie, uns Ihre Stellungnahme innerhalb der Frist des § 102 Abs. 2 BetrVG (${fr ? 'drei Tage' : 'eine Woche'}) schriftlich mitzuteilen.`]; },
+  kuend_ord: (c, d) => [`hiermit kündigen wir das zwischen Ihnen und der EUNOMIA GmbH bestehende Arbeitsverhältnis ordentlich und fristgerecht zum ${deL(d.termin)}, hilfsweise zum nächstmöglichen Termin.`, BRS, `Ihr restlicher Urlaubsanspruch wird bis zum Beendigungstermin gewährt, soweit dies betrieblich möglich ist; andernfalls wird er abgegolten.${d.dispense ? ' Bis zum Beendigungstermin stellen wir Sie unter Anrechnung Ihres Resturlaubs unwiderruflich von der Arbeitsleistung frei.' : ''}`, MELD, RUECK],
+  kuend_frist: (c, d) => [`hiermit kündigen wir das zwischen Ihnen und der EUNOMIA GmbH bestehende Arbeitsverhältnis außerordentlich und fristlos aus wichtigem Grund (§ 626 BGB), hilfsweise ordentlich zum nächstmöglichen Termin.`, BRS, `Auf Ihr Verlangen teilen wir Ihnen den Kündigungsgrund unverzüglich schriftlich mit (§ 626 Abs. 2 Satz 3 BGB).`, MELD, RUECK],
+  kuend_probe: (c, d) => [`hiermit kündigen wir das zwischen Ihnen und der EUNOMIA GmbH bestehende Arbeitsverhältnis innerhalb der vereinbarten Probezeit unter Einhaltung der Kündigungsfrist von zwei Wochen (§ 622 Abs. 3 BGB) zum ${deL(d.termin)}, hilfsweise zum nächstmöglichen Termin.`, BRS, MELD],
+  aufhebung: (c, d) => { const p = PR(c), K = CTYS.DE.co; return [`Zwischen der ${K.n}, ${K.a1}, ${K.a2}, vertreten durch ${K.sig}, ${K.sigT} (Arbeitgeber), und ${p.dat} ${nmT(c)} (Arbeitnehmer/in) wird folgender Aufhebungsvertrag geschlossen.`, `§ 1 Beendigung: Die Parteien sind sich einig, dass das Arbeitsverhältnis auf Veranlassung des Arbeitgebers zur Vermeidung einer ansonsten unumgänglichen betriebsbedingten Kündigung mit Ablauf des ${deL(d.termin)} endet.`, `§ 2 Abfindung: Für den Verlust des Arbeitsplatzes zahlt der Arbeitgeber eine Abfindung in Höhe von ${money(d.montant, 'EUR', 'de-DE')} brutto, fällig mit der letzten Gehaltsabrechnung.`, `§ 3 Freistellung und Urlaub: ${d.dispense ? 'Der Arbeitgeber stellt den Arbeitnehmer bis zum Beendigungstermin unter Fortzahlung der Vergütung und unter Anrechnung des Resturlaubs unwiderruflich von der Arbeitsleistung frei.' : 'Der Resturlaub wird bis zum Beendigungstermin in natura gewährt.'}`, `§ 4 Zeugnis: Der Arbeitnehmer erhält ein wohlwollendes, qualifiziertes Arbeitszeugnis.`, `§ 5 Hinweise: Der Arbeitnehmer wurde darauf hingewiesen, dass der Abschluss dieses Vertrags zu einer Sperrzeit beim Arbeitslosengeld führen kann (§ 159 SGB III) und dass er sich unverzüglich bei der Agentur für Arbeit arbeitsuchend melden muss (§ 38 SGB III).`, `§ 6 Schriftform: Dieser Vertrag bedarf zu seiner Wirksamkeit der Schriftform (§ 623 BGB); die elektronische Form ist ausgeschlossen.`]; },
+  zeugnis: (c, d) => { const p = PR(c), R = { 1: ['stets zu unserer vollsten Zufriedenheit', 'war stets vorbildlich'], 2: ['stets zu unserer vollen Zufriedenheit', 'war stets einwandfrei'], 3: ['zu unserer vollen Zufriedenheit', 'war einwandfrei'] }[d.bewertung || '2']; return [`${p.n} ${nmT(c)}, geboren am ${deL(c.date_naissance)}, war vom ${deL(c.date_embauche)} bis zum ${deL(d.termin)} in unserem Unternehmen als ${c.intitule_poste || '…'} beschäftigt.`, `Zu ${p.p}n Aufgaben gehörten insbesondere: ${(d.aufgaben || '[Hauptaufgaben beschreiben]').trim().replace(/\.$/, '')}.`, `${p.S} verfügt über fundierte Fachkenntnisse, die ${p.s} stets zielgerichtet einsetzte. ${p.S} erledigte die ${p.d} übertragenen Aufgaben ${R[0]}.`, `${p.P} Verhalten gegenüber Vorgesetzten, Kolleginnen und Kollegen sowie Kunden ${R[1]}.`, `Das Arbeitsverhältnis endet am ${deL(d.termin)}. Wir danken ${p.d} für die gute Zusammenarbeit und wünschen ${p.d} für ${p.p} berufliche und private Zukunft alles Gute.`]; },
+  qc_avert: (c, d) => [`Nous avons constaté les faits suivants, survenus le ${frL(d.dateFaits)} : ${fx(d)}.`, `Ce comportement contrevient aux règles de l’entreprise et aux attentes liées à votre poste de ${c.intitule_poste || '…'}. Le présent avis constitue un avertissement écrit, qui sera versé à votre dossier d’employé.`, `Conformément au principe de progression des sanctions, nous vous avisons qu’une récidive pourrait entraîner des mesures disciplinaires plus sévères, pouvant aller jusqu’au congédiement.`, `Nous demeurons disponibles pour en discuter avec vous et vous accompagner.`],
+  qc_susp: (c, d) => { const n = Math.max(1, +d.mapJours || 1), end = addD(d.mapDu || TODAY(), n - 1); return [`À la suite de notre rencontre du ${frL(d.dateEnt)} concernant les faits suivants : ${fx(d)}, nous vous imposons une suspension disciplinaire sans solde de ${n} jour${n > 1 ? 's' : ''}, du ${frL(d.mapDu)} au ${frL(end)} inclusivement.`, `Cette mesure s’inscrit dans la progression des sanctions, à la suite des avis que vous avez déjà reçus. Vous devrez reprendre le travail le ${frL(addD(end, 1))}.`, `Nous vous avisons que toute récidive pourrait entraîner votre congédiement.`]; },
+  qc_cause: (c, d) => [`À la suite de notre rencontre du ${frL(d.dateEnt)}, au cours de laquelle vous avez pu donner votre version des faits, nous vous informons de notre décision de mettre fin à votre emploi pour une cause juste et suffisante, en raison des faits suivants : ${fx(d)}.`, `Compte tenu de la gravité de ces faits, votre congédiement prend effet le ${frL(TODAY())}, sans avis de cessation d’emploi ni indemnité compensatrice, conformément à l’article 82.1 de la Loi sur les normes du travail.`, `Vous recevrez les sommes qui vous sont dues, dont votre indemnité de congés annuels, ainsi que votre relevé d’emploi.`],
+  qc_cess: (c, d) => { const a = yrs(c.date_embauche), w = qcWeeks(a); return [`Nous vous avisons que votre emploi au poste de ${c.intitule_poste || '…'} prendra fin le ${frL(d.termin)}${d.motifEco ? ', en raison de ' + d.motifEco.trim().replace(/\.$/, '') : ''}.`, w ? `Conformément à l’article 82 de la Loi sur les normes du travail, et compte tenu de votre service continu de ${ancTxt(a)}, le présent avis vous est donné au moins ${w} semaine${w > 1 ? 's' : ''} à l’avance.${d.dispense ? ' Nous vous dispensons de travailler pendant cette période : vous recevrez une indemnité compensatrice équivalente à votre salaire habituel (article 83).' : ''}` : `Compte tenu de votre service continu inférieur à trois mois, aucun avis n’est requis par la Loi sur les normes du travail.`, `Vous recevrez à la fin de votre emploi les sommes dues, votre indemnité de congés annuels et votre relevé d’emploi. Vous pouvez aussi demander un certificat de travail (article 84).`]; },
+  qc_cert: (c, d) => { const K = CTYS.CA.co; return [`${K.n}, ${K.a1}, ${K.a2}, atteste que ${civ(c)} ${nm(c)} a occupé l’emploi de ${c.intitule_poste || '…'} du ${frL(c.date_embauche)} au ${frL(d.termin)}.`, `Le présent certificat est délivré à la demande du salarié, conformément à l’article 84 de la Loi sur les normes du travail. Il ne fait état ni de la qualité du travail ni de la conduite du salarié.`]; },
+  qc_motifs: (c, d) => [`Vous nous avez demandé, le ${frL(d.dateDem)}, de vous indiquer par écrit les motifs de la fin de votre emploi, survenue le ${frL(d.termin)}.`, `Conformément à la Loi sur les normes du travail, nous vous informons que votre emploi a pris fin pour les motifs suivants : ${fx(d)}.`],
+  sg_warn: (c, d) => [`We refer to the following incident, which occurred on ${enL(d.dateFaits)}: ${fx(d, 'en')}.`, `Your conduct is in breach of the company’s policies and of your obligations under your contract of employment. This letter serves as a formal written warning and will be placed on your personnel file.`, `You are expected to improve your conduct immediately. Any recurrence may result in further disciplinary action, up to and including dismissal.`, `Please sign a copy of this letter to acknowledge receipt.`],
+  sg_inq: (c, d) => [`It has been brought to our attention that, on ${enL(d.dateFaits)}, ${fx(d, 'en')}.`, `You are required to attend a disciplinary inquiry on ${enL(d.dateEnt)} at ${d.heure || '…'}, ${d.lieu || '…'}. You will be given the opportunity to present your explanation, together with any evidence or witnesses in your defence.`, d.mapc ? `Pending the inquiry, you are suspended from duty with effect from today for a period not exceeding one week. You will be paid not less than half of your salary during the suspension (section 14 of the Employment Act).` : '', `Should you fail to attend without a valid reason, the inquiry will proceed in your absence.`],
+  sg_dis: (c, d) => [`We refer to the disciplinary inquiry held on ${enL(d.dateEnt)} into the following allegations: ${fx(d, 'en')}.`, `Having considered your explanation, the inquiry found the allegations to be substantiated. In accordance with section 14 of the Employment Act and your contract of employment, your employment is terminated for misconduct with immediate effect, without notice.`, `Your outstanding salary will be paid in accordance with the Employment Act. Please return all company property by the end of today.`, `If you consider that you have been dismissed without just cause or excuse, you may file a claim with the Tripartite Alliance for Dispute Management within one month of your last day of employment.`],
+  sg_notice: (c, d) => [`We regret to inform you that your employment as ${c.intitule_poste || '…'} will be terminated. In accordance with your contract of employment and section 10 of the Employment Act, you are given ${sgTxt(yrs(c.date_embauche))} notice, and your last day of employment will be ${enL(d.termin)}.`, d.dispense ? `The company will pay you salary in lieu of notice, and you are not required to work during the notice period (section 11 of the Employment Act).` : '', `Your final salary, together with payment for any unused annual leave, will be paid at the end of your employment.`],
+  sg_retr: (c, d) => { const a = yrs(c.date_embauche); return [`Due to ${(d.motifEco || 'a reorganisation of our operations').trim().replace(/\.$/, '')}, the company has had to review its organisation, and your position as ${c.intitule_poste || '…'} has become redundant.`, `We regret to inform you that you will be retrenched with effect from ${enL(d.termin)}, in accordance with the notice period of your contract of employment.`, a >= 2 ? `In line with the Tripartite Guidelines on Managing Excess Manpower and Responsible Retrenchment, you will receive a retrenchment benefit of ${money(d.montant, 'SGD', 'en-SG')}.` : `As you have less than two years of service, no retrenchment benefit is payable; the company will nevertheless pay you an ex-gratia amount of ${money(d.montant || 0, 'SGD', 'en-SG')}.`, `The company will notify the Ministry of Manpower of your retrenchment, as required. Our HR team will share information on the career support available through Workforce Singapore.`]; },
+  sg_coe: (c, d) => [`This is to certify that ${LX.en.civ(c)} ${nmT(c)} was employed by ${CTYS.SG.co.n} as ${c.intitule_poste || '…'} from ${enL(c.date_embauche)} to ${enL(d.termin)}.`, `This certificate is issued at the request of the employee.`]
+};
 
 /* ---------------- état ---------------- */
-const st = { tab: 'dos', proc: null, tpl: null, cid: null, d: {}, mode: null, q: '', sec: 'lic', caseId: null };
-const ensure = () => { const d = DB(); if (!d.gp || typeof d.gp !== 'object') d.gp = { cases: [], letters: [] }; d.gp.cases = d.gp.cases || []; d.gp.letters = d.gp.letters || []; };
+const st = { tab: 'dos', proc: null, tpl: null, cid: null, d: {}, mode: null, q: '', sec: 'lic', caseId: null, cty: 'FR', envId: null, envF: 'all', envNew: false, envo: { prov: 'docusign', lvl: 'aes', auth: 'sms', exp: 7, rem: 2, cc: false, subj: '', msg: '' }, pad: {}, voidArm: null };
+const ensure = () => {
+  const d = DB(); if (!d.gp || typeof d.gp !== 'object') d.gp = { cases: [], letters: [] }; const g = d.gp; g.cases = g.cases || []; g.letters = g.letters || []; g.env = g.env || [];
+  if (!g.ds) g.ds = { on: true, env: 'demo', acct: '7f3c2a91-4b8e-4d6a-9e21-5c0b8d4f6a13', user: 'integration-sirh@eunomia.fr', hook: 'https://api.eunomia.fr/webhooks/docusign-connect', last: new Date().toISOString(), def: 'docusign' };
+  if (!g.adr) { g.adr = 1; const A = { 1045: ['Kastanienallee 21', '10435 Berlin'], 1046: ['Schönhauser Allee 140', '10437 Berlin'], 1047: ['3480, rue Saint-Denis, app. 5', 'Montréal (Québec) H2X 3L3'], 1048: ['25 Tanjong Pagar Road, #08-12', 'Singapore 088444'] }; Object.keys(A).forEach(id => { const c = C(id); if (c && !c.adresse) { c.adresse = A[id][0]; c.ville = A[id][1]; } }); }
+};
 const G = () => DB().gp;
 
+/* ---------------- signatures ---------------- */
+const guid = () => { try { return crypto.randomUUID().toUpperCase(); } catch (e) { return (uid('') + uid('')).toUpperCase(); } };
+const ENVST = e => ['Complétée', 'Refusée', 'Annulée'].includes(e.st) ? e.st : (e.exp && e.exp < TODAY() ? 'Expirée' : e.st);
+const stB = s => badge(s, { 'Complétée': 'o', 'Refusée': 'n', 'Annulée': 'g', 'Expirée': 'g', 'Envoyée': 'i', 'Consultée': 'w' }[s] || 'g');
+const sgB = s => badge(s, { 'Signé': 'o', 'Reçu': 'o', 'Refusé': 'n', 'Consulté': 'w', 'Envoyé': 'i' }[s] || 'g');
+const LVL = { ses: 'Signature électronique simple', aes: 'Signature électronique avancée (eIDAS)', qes: 'Signature électronique qualifiée (eIDAS)' };
+const AUTH = { email: 'Lien sécurisé par e-mail', sms: 'Lien par e-mail et code SMS', id: 'Lien par e-mail et vérification d’identité' };
+const sigPath = s => s.strokes.map(k => 'M' + k.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + (k.length === 1 ? ' l0.1 0' : '')).join(' ');
+const sigSvg = s => !s ? '' : s.typed ? `<span class="gp-tsig">${esc(s.typed)}</span>` : `<svg class="gp-ssig" viewBox="0 0 300 110" aria-label="Signature"><path d="${sigPath(s)}" fill="none" stroke="#1B2A6B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const sigsOf = e => { const em = e.signers.find(x => x.k === 'emp'), sa = e.signers.find(x => x.k === 'sal'); return { id: e.id, kind: e.kind, prov: e.prov, emp: em ? { sig: em.sig, at: em.at } : null, sal: sa ? { sig: sa.sig, at: sa.at, st: sa.st } : null }; };
+const evt = (e, t) => e.ev.push({ at: new Date().toISOString(), t, ip: '10.20.' + (Math.random() * 200 | 0) + '.' + (Math.random() * 200 | 0) });
+const maskTel = t => { const d = String(t || '0612345678').replace(/\D/g, ''); return d.slice(0, 2) + ' •• •• •• ' + d.slice(-2); };
+function padHTML(k, name) { const P = st.pad[k] = st.pad[k] || { mode: 'draw', strokes: [], typed: '' }; if (!P.typed && P.mode !== 'type') P.typed = name || ''; return `<div class="gp-pad"><div class="gp-padt"><button type="button" class="${P.mode === 'draw' ? 'on' : ''}" data-gpp="mode:${k}:draw">Dessiner</button><button type="button" class="${P.mode === 'type' ? 'on' : ''}" data-gpp="mode:${k}:type">Saisir</button><span class="gp-sp"></span><button type="button" data-gpp="clr:${k}">Effacer</button></div>${P.mode === 'draw' ? `<canvas width="600" height="220" data-padc="${k}" aria-label="Zone de signature"></canvas><small>Signez avec la souris, le doigt ou un stylet.</small>` : `<input data-padt="${k}" value="${esc(P.typed)}" aria-label="Nom à apposer"><span class="gp-tsig" data-padv="${k}">${esc(P.typed)}</span>`}</div>`; }
+const sigOf = k => { const P = st.pad[k]; if (!P) return null; if (P.mode === 'type') return P.typed.trim() ? { typed: P.typed.trim() } : null; const s = P.strokes.filter(x => x.length); return s.reduce((a, x) => a + x.length, 0) > 6 ? { strokes: s.map(x => x.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10])) } : null; };
+function bindPads(root) {
+  root.querySelectorAll('canvas[data-padc]').forEach(cv => {
+    const k = cv.getAttribute('data-padc'), P = st.pad[k] = st.pad[k] || { mode: 'draw', strokes: [], typed: '' }, cx = cv.getContext('2d');
+    const draw = () => { cx.clearRect(0, 0, cv.width, cv.height); cx.lineWidth = 4.6; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#1B2A6B'; P.strokes.forEach(s => { cx.beginPath(); s.forEach((p, i) => i ? cx.lineTo(p[0] * 2, p[1] * 2) : cx.moveTo(p[0] * 2, p[1] * 2)); if (s.length === 1) cx.lineTo(s[0][0] * 2 + .2, s[0][1] * 2); cx.stroke(); }); };
+    draw(); let cur = null;
+    const pos = e => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(300, (e.clientX - r.left) / r.width * 300)), Math.max(0, Math.min(110, (e.clientY - r.top) / r.height * 110))]; };
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} cur = [pos(e)]; P.strokes.push(cur); draw(); });
+    cv.addEventListener('pointermove', e => { if (!cur) return; const p = pos(e), l = cur[cur.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > .7) { cur.push(p); draw(); } });
+    const up = () => { cur = null; }; ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => cv.addEventListener(t, up));
+  });
+}
+
 /* ---------------- rendu d'une lettre ---------------- */
-function letterHTML(tid, c, d, mode, forPrint) {
-  const T = TPL[tid], P = body(tid, c, d), M = civ(c), date = TODAY(), m = mode || T.mode, ref = d.ref || '';
-  const isDoc = T.noObj;
-  return `<div class="gp-letter${forPrint ? ' pr' : ''}">
-  <div class="gp-lh"><div><b>${CO.n}</b><br>${CO.a1}<br>${CO.a2}<br><small>${CO.siret}</small></div>${isDoc ? '' : `<div class="gp-to"><b>${M} ${esc(nm(c))}</b><br>${esc(c.adresse || '[adresse]')}<br>${esc(c.ville || '[code postal et ville]')}</div>`}</div>
-  <div class="gp-meta">${isDoc ? `<h2 class="gp-dt">${esc(T.t.toUpperCase())}</h2>` : `<div>${esc(CO.ville)}, le ${frL(date)}</div><div><b>${esc(MODE[m])}</b>${m === 'lrar' ? ` n° ${esc(ref || '1A … … … … …')}` : ''}</div><div><b>Objet :</b> ${esc(T.t)}</div>`}</div>
-  ${isDoc ? '' : `<p>${M},</p>`}
+function letterHTML(tid, c, d, mode, forPrint, sig) {
+  const T = TPL[tid], K = CTYS[T.cty || 'FR'].co, X = LX[T.lang || 'fr'], P = body(tid, c, d).filter(Boolean), date = sig && sig.emp && sig.emp.at ? String(sig.emp.at).slice(0, 10) : TODAY(), m = mode || T.mode, isDoc = T.noObj, two = T.two || tid === 'stc' || tid === 'avenant';
+  const sal = sig && sig.sal, sgE = sig && sig.emp && sig.emp.sig ? `<span class="gp-sgi">${sigSvg(sig.emp.sig)}<small>${esc(X.esig)} ${frT(sig.emp.at)}</small></span>` : '';
+  const sgS = sal && sal.st === 'Signé' ? `<span class="gp-sgi">${sigSvg(sal.sig)}<small>${esc(X.esig)} ${frT(sal.at)}</small></span>` : sal && sal.st === 'Reçu' ? `<span class="gp-sgi"><b>✓ ${esc(X.ackR)}</b><small>${frT(sal.at)}</small></span>` : sig ? `<span class="gp-sgi gp-wait"><i>${esc(sal && sal.st === 'Refusé' ? X.ref : X.wait)}</i></span>` : '<span class="gp-sgi"><br><br><br></span>';
+  return `<div class="gp-letter${forPrint ? ' pr' : ''}">${sig ? `<div class="gp-eid">${esc(sig.prov === 'docusign' ? 'DocuSign Envelope ID' : 'Enveloppe Eunomia')} : ${esc(sig.id)}</div>` : ''}
+  <div class="gp-lh"><div><b>${esc(K.n)}</b><br>${esc(K.a1)}<br>${esc(K.a2)}<br><small>${esc(K.siret)}</small></div>${isDoc ? '' : `<div class="gp-to">${T.toBR ? X.brTo : `<b>${esc(X.civ(c) + ' ' + nm(c))}</b><br>${esc(c.adresse || X.noAdr)}<br>${esc(c.ville || '')}`}</div>`}</div>
+  <div class="gp-meta">${isDoc ? `<h2 class="gp-dt">${esc(T.t.toUpperCase())}</h2>` : `<div>${esc(X.date(K.ville, date))}</div><div><b>${esc(modeL(tid, m))}</b>${REG.includes(m) ? ` ${X.no} ${esc(d.ref || '……………')}` : ''}</div><div><b>${X.obj} :</b> ${esc(T.t)}</div>`}</div>
+  ${isDoc ? '' : `<p>${esc(T.toBR ? X.helloBR : X.hello(c))}</p>`}
   ${P.map(x => `<p>${esc(x)}</p>`).join('')}
-  ${isDoc ? '' : `<p>Nous vous prions d’agréer, ${M}, l’expression de nos salutations distinguées.</p>`}
-  <div class="gp-sig">${tid === 'stc' ? `<div>Fait à ${esc(CO.ville)}, le ${frL(date)}<br><br>Signature du salarié, précédée de la mention « pour solde de tout compte » :<br><br><br></div>` : `<div>${isDoc ? `Fait à ${esc(CO.ville)}, le ${frL(date)}<br>` : ''}<b>${CO.sig}</b><br>${CO.sigT}</div>`}</div>
-  ${m === 'mp' && !isDoc ? `<div class="gp-dech">Remis en main propre contre décharge le ……………………<br>Signature du salarié :</div>` : ''}
+  <p>${esc(isDoc ? X.fait(K.ville, date) : X.bye(c))}</p>
+  ${two ? `<div class="gp-two"><div><small>${esc(X.emp)}</small>${sgE || '<span class="gp-sgi"><br><br><br></span>'}<b>${esc(K.sig)}</b><br>${esc(K.sigT)}</div><div><small>${esc(X.sal)}${tid === 'stc' ? ', précédée de la mention « pour solde de tout compte »' : ''}</small>${sgS}<b>${esc(nm(c))}</b></div></div>`
+    : `<div class="gp-sig"><div>${sgE}<b>${esc(K.sig)}</b><br>${esc(K.sigT)}</div></div>${sig && !T.toBR ? `<div class="gp-sal"><small>${esc(sig.kind === 'ack' ? X.ackR : X.ack)}</small>${sgS}<b>${esc(nm(c))}</b></div>` : ''}`}
+  ${!sig && !isDoc && HAND.includes(m) && !T.toBR ? `<div class="gp-dech">${esc(X.dech)}</div>` : ''}
   </div>`;
 }
-const LCSS = `.gp-letter{font-family:Georgia,'Times New Roman',serif;font-size:12.5pt;line-height:1.55;color:#111;background:#fff;padding:48px 56px;max-width:800px;margin:0 auto}
+const LCSS = `.gp-letter{font-family:Georgia,'Times New Roman',serif;font-size:12.5pt;line-height:1.55;color:#111;background:#fff;padding:48px 56px;max-width:800px;margin:0 auto;position:relative}
 .gp-letter p{margin:0 0 12px;text-align:justify}.gp-lh{display:flex;justify-content:space-between;gap:24px;margin-bottom:28px;font-size:11pt}.gp-lh small{color:#555}.gp-to{margin-top:56px;min-width:240px}
 .gp-meta{margin-bottom:20px;font-size:11pt;display:flex;flex-direction:column;gap:4px}.gp-dt{font-size:15pt;text-align:center;letter-spacing:.04em;margin:8px 0 18px}
-.gp-sig{display:flex;justify-content:flex-end;margin-top:28px}.gp-sig>div{min-width:260px}.gp-dech{margin-top:36px;border-top:1px dashed #999;padding-top:10px;font-size:11pt}
-@media print{@page{size:A4;margin:16mm}.gp-letter{padding:0;max-width:none}}`;
+.gp-sig{display:flex;justify-content:flex-end;margin-top:22px}.gp-sig>div{min-width:260px}.gp-dech{margin-top:36px;border-top:1px dashed #999;padding-top:10px;font-size:11pt}
+.gp-two{display:flex;justify-content:space-between;gap:30px;margin-top:22px}.gp-two>div{flex:1;min-width:0}.gp-two small,.gp-sal small{display:block;font-size:9.5pt;color:#555}
+.gp-sgi{display:block;min-height:40px;margin:4px 0}.gp-sgi small{font-size:8.5pt;color:#666;display:block}.gp-ssig{width:170px;height:62px;display:block}.gp-tsig{font-family:'Segoe Script','Brush Script MT','Lucida Handwriting',cursive;font-size:25px;color:#1B2A6B;display:block;line-height:1.3}
+.gp-wait i{color:#B45309;font-size:10.5pt}.gp-sal{margin-top:22px;border:1px solid #CCD3DD;border-radius:6px;padding:10px 14px;font-size:10.5pt;max-width:330px}.gp-eid{position:absolute;top:14px;left:20px;font:9px/1 Arial,sans-serif;color:#777}
+@media print{@page{size:A4;margin:16mm}.gp-letter{padding:0;max-width:none}.gp-eid{top:-8mm;left:0}}`;
 
 /* ---------------- vues ---------------- */
-function headTabs() { return `<div class="gp-tabs" role="tablist">${[['dos', 'Dossiers collaborateurs'], ['adm', 'Gestion administrative'], ['cas', 'Procédures en cours']].filter(t => t[0] === 'dos' || isRH()).map(([k, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-gp="tab" data-id="${k}">${esc(l)}${k === 'cas' ? (() => { const n = G().cases.filter(x => x.st !== 'Clôturée').length; return n ? ` <span class="gp-cnt">${n}</span>` : ''; })() : ''}</button>`).join('')}</div>`; }
+function headTabs() {
+  const n1 = G().cases.filter(x => x.st !== 'Clôturée').length, n2 = G().env.filter(e => ['Envoyée', 'Consultée'].includes(ENVST(e))).length;
+  return `<div class="gp-tabs" role="tablist">${[['dos', 'Dossiers collaborateurs'], ['adm', 'Gestion administrative'], ['cas', 'Procédures en cours', n1], ['sig', 'Signatures électroniques', n2]].filter(t => t[0] === 'dos' || isRH()).map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-gp="tab" data-id="${k}">${esc(l)}${n ? ` <span class="gp-cnt">${n}</span>` : ''}</button>`).join('')}</div>`;
+}
+const ctyBadge = k => `<span class="gp-cc">${esc(CTYS[k].code)}</span>`;
 function admV() {
   if (st.tpl) return editorV();
   if (st.proc) return procV(PROC.find(p => p.id === st.proc));
-  const L = PROC.filter(p => p.sec === st.sec && (!st.q || norm(p.t + ' ' + p.s).includes(norm(st.q))));
-  return `<div class="gp-intro"><div><b>Gestion administrative</b><span>Chaque procédure est expliquée étape par étape, avec les délais légaux et les courriers à envoyer. Les modèles se remplissent automatiquement avec le dossier du collaborateur, puis s’impriment, se téléchargent ou s’envoient à son adresse. Modèles pédagogiques : faites-les valider par le service juridique et vérifiez votre convention collective et votre règlement intérieur.</span></div></div>
-  <div class="gp-bar"><div class="gp-seg">${SEC.map(([k, l]) => `<button type="button" class="${st.sec === k ? 'on' : ''}" data-gp="sec" data-id="${k}">${esc(l)} <small>${PROC.filter(p => p.sec === k).length}</small></button>`).join('')}</div><input data-gpf="q" value="${esc(st.q)}" placeholder="Rechercher une procédure…" aria-label="Rechercher"></div>
-  <div class="gp-cards">${L.map(p => `<button type="button" class="gp-card" data-gp="proc" data-id="${p.id}"><span class="gp-ct">${p.disc ? badge('Disciplinaire', 'w') : badge(p.sec === 'lic' ? 'Non disciplinaire' : SEC.find(s => s[0] === p.sec)[1], 'i')}</span><b>${esc(p.t)}</b><small>${esc(p.s)}</small><span class="gp-cf">${p.steps.length} étapes · ${p.tpl.length} modèle(s)</span></button>`).join('')}</div>
-  <section class="gp-panel"><h3>Tous les modèles de courrier</h3><div class="gp-tl">${Object.entries(TPL).map(([k, t]) => `<button type="button" class="gp-chip" data-gp="tpl" data-id="${k}">${esc(t.t)}</button>`).join('')}</div></section>`;
+  const K = CTYS[st.cty], base = PROC.filter(p => p.cty === st.cty), L = base.filter(p => p.sec === st.sec && (!st.q || norm(p.t + ' ' + p.s).includes(norm(st.q))));
+  return `<div class="gp-intro"><div><b>Gestion administrative</b><span>Chaque pays de l’entreprise a ses propres procédures, délais et modèles, rédigés dans la langue du pays. Les courriers se remplissent avec le dossier du collaborateur, puis s’impriment, se téléchargent, s’envoient depuis le site ou partent en signature électronique (DocuSign). Modèles pédagogiques : faites-les valider par le juriste local et vérifiez la convention collective et le règlement intérieur.</span></div></div>
+  <div class="gp-cty" role="tablist" aria-label="Pays">${Object.entries(CTYS).map(([k, X]) => `<button type="button" role="tab" aria-selected="${st.cty === k}" class="${st.cty === k ? 'on' : ''}" data-gp="cty" data-id="${k}"><b>${esc(X.code)}</b><span>${esc(X.n)}<small>${esc(X.co.n)} · ${DB().collabs.filter(c => isA(c) && ctyOf(c) === k).length} collaborateur(s)</small></span></button>`).join('')}</div>
+  <div class="gp-law"><div><b>${esc(K.n)}</b> · ${esc(K.law)}</div><div>Signature électronique : ${esc(K.es)}</div></div>
+  <div class="gp-bar"><div class="gp-seg">${SEC.map(([k, l]) => `<button type="button" class="${st.sec === k ? 'on' : ''}" data-gp="sec" data-id="${k}">${esc(l)} <small>${base.filter(p => p.sec === k).length}</small></button>`).join('')}</div><input data-gpf="q" value="${esc(st.q)}" placeholder="Rechercher une procédure…" aria-label="Rechercher"></div>
+  <div class="gp-cards">${L.map(p => `<button type="button" class="gp-card" data-gp="proc" data-id="${p.id}"><span class="gp-ct">${ctyBadge(p.cty)}${p.disc ? badge('Disciplinaire', 'w') : badge(p.sec === 'lic' ? 'Non disciplinaire' : SEC.find(s => s[0] === p.sec)[1], 'i')}</span><b>${esc(p.t)}</b><small>${esc(p.s)}</small><span class="gp-cf">${p.steps.length} étapes · ${p.tpl.length} modèle(s)</span></button>`).join('') || '<p class="gp-mut">Aucune procédure dans cette rubrique pour ce pays.</p>'}</div>
+  <section class="gp-panel"><h3>Modèles de courrier · ${esc(K.n)}</h3><div class="gp-tl">${Object.entries(TPL).filter(([, t]) => t.cty === st.cty).map(([k, t]) => `<button type="button" class="gp-chip" data-gp="tpl" data-id="${k}">${esc(t.t)}${t.es === 'no' ? ' <span class="gp-hand" title="Signature manuscrite obligatoire">✍</span>' : ''}</button>`).join('')}</div><p class="gp-mut" style="margin-top:8px">✍ : original signé à la main obligatoire, pas de signature électronique.</p></section>`;
 }
 function delays(p, d) {
   const T = TODAY(), sent = nextOuvrable(T), pres = addD(sent, 1), ent = d && d.dateEnt ? d.dateEnt : addJO(pres, 5);
@@ -213,96 +414,278 @@ function delays(p, d) {
   return R;
 }
 function procV(p) {
-  const c = C(st.cid), R = delays(p, null);
+  const c0 = C(st.cid), c = c0 && ctyOf(c0) === p.cty ? c0 : null, R = p.dl ? p.dl(TODAY()) : delays(p, null);
   return `<div class="gp-bar">${B('← Toutes les procédures', 'back', '', 'ghost')}<span class="gp-sp"></span>${B(svg('M12 5v14M5 12h14', 14) + ' Ouvrir un dossier de procédure', 'newcase', p.id)}</div>
-  <div class="gp-pg"><section class="gp-panel"><span class="gp-ct">${p.disc ? badge('Procédure disciplinaire', 'w') : badge(SEC.find(s => s[0] === p.sec)[1], 'i')}</span><h2 class="gp-h2">${esc(p.t)}</h2><p class="gp-mut">${esc(p.s)}</p>
+  <div class="gp-pg"><section class="gp-panel"><span class="gp-ct">${ctyBadge(p.cty)}${p.disc ? badge('Procédure disciplinaire', 'w') : badge(SEC.find(s => s[0] === p.sec)[1], 'i')}</span><h2 class="gp-h2">${esc(p.t)}</h2><p class="gp-mut">${esc(p.s)}</p>
   <ol class="gp-steps">${p.steps.map(([t, x], i) => `<li><span class="gp-sn">${i + 1}</span><div><b>${esc(t)}</b><p>${esc(x)}</p></div></li>`).join('')}</ol>
   ${p.vig.length ? `<div class="gp-vig"><b>Points de vigilance</b><ul>${p.vig.map(v => `<li>${esc(v)}</li>`).join('')}</ul></div>` : ''}</section>
-  <div class="gp-side"><section class="gp-panel"><h3>Délais calculés</h3><p class="gp-mut">Jours ouvrables : du lundi au samedi, hors dimanches et jours fériés.</p>${R.length ? `<dl class="gp-dl">${R.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : '<p class="gp-mut">Pas de délai légal particulier.</p>'}</section>
-  <section class="gp-panel"><h3>Courriers de la procédure</h3><div class="gp-tl col">${p.tpl.map((k, i) => `<button type="button" class="gp-tpb" data-gp="tpl" data-id="${k}"><span>${i + 1}</span><b>${esc(TPL[k].t)}</b><small>${esc(MODE[TPL[k].mode])}</small></button>`).join('')}</div></section>
-  ${c ? `<section class="gp-panel"><h3>Simulation pour ${esc(nm(c))}</h3>${simBox(c, p)}</section>` : `<section class="gp-panel"><h3>Indemnités et préavis</h3><p class="gp-mut">Choisissez un collaborateur dans un courrier pour calculer son préavis et son indemnité légale.</p></section>`}</div></div>`;
+  <div class="gp-side"><section class="gp-panel"><h3>Délais calculés</h3>${p.cty === 'FR' ? '<p class="gp-mut">Jours ouvrables : du lundi au samedi, hors dimanches et jours fériés.</p>' : ''}${R.length ? `<dl class="gp-dl">${R.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : '<p class="gp-mut">Pas de délai légal particulier.</p>'}</section>
+  <section class="gp-panel"><h3>Courriers de la procédure</h3><div class="gp-tl col">${p.tpl.map((k, i) => `<button type="button" class="gp-tpb" data-gp="tpl" data-id="${k}"><span>${i + 1}</span><b>${esc(TPL[k].t)}</b><small>${esc(modeL(k, TPL[k].mode))}${TPL[k].es === 'no' ? ' · signature manuscrite obligatoire' : ' · signature électronique possible'}</small></button>`).join('')}</div></section>
+  ${c ? `<section class="gp-panel"><h3>Simulation pour ${esc(nm(c))}</h3>${simBox(c, p)}</section>` : `<section class="gp-panel"><h3>Indemnités et préavis</h3><p class="gp-mut">Choisissez un collaborateur de ce pays dans un courrier pour calculer son préavis et ses indemnités.</p></section>`}</div></div>`;
 }
-function simBox(c, p) {
+function simFR(c, p) {
   const a = yrs(c.date_embauche), P = preavis(c), ind = indLegale(c), noInd = p && /lic_fg|lic_fl/.test(p.id), pro = p && p.id === 'lic_in';
   return `<dl class="gp-dl"><dt>Ancienneté</dt><dd>${esc(ancTxt(a))}</dd><dt>Salaire de référence</dt><dd>${eur(c.salaire_brut_mensuel)} brut mensuel</dd><dt>Préavis</dt><dd>${noInd ? 'aucun (faute grave ou lourde)' : esc(P.t)}</dd><dt>Indemnité légale</dt><dd>${noInd ? 'non due' : a < 8 / 12 ? 'non due (moins de 8 mois d’ancienneté)' : eur(ind) + (pro ? ' ; doublée si l’inaptitude est d’origine professionnelle : ' + eur(ind * 2) : '')}</dd></dl><p class="gp-mut">Indemnité légale : 1/4 de mois de salaire par année jusqu’à 10 ans, 1/3 au-delà (R. 1234-2), sur le dernier salaire mensuel du dossier. Vérifier l’indemnité conventionnelle, si elle est plus favorable.</p>`;
 }
+function simBox(c, p) {
+  const cty = ctyOf(c); if (cty === 'FR') return simFR(c, p);
+  const a = yrs(c.date_embauche), K = CTYS[cty], sal = (+c.salaire_brut_mensuel || 0) * K.fx, N = noticeX(c, cty, (p && p.id) || st.tpl || ''), R = [['Pays', K.n + ' · ' + K.law], ['Ancienneté', ancTxt(a)], ['Salaire de référence', money(sal, K.cur) + ' brut mensuel'], ['Préavis', N.t], ['Fin de contrat au plus tôt', frL(N.end)]];
+  if (cty === 'DE') { R.push(['Protection KSchG', a >= .5 ? 'oui si l’établissement compte plus de 10 salariés : licenciement à justifier socialement' : 'non (moins de 6 mois d’ancienneté)']); R.push(['Abfindung § 1a KSchG (option, motif économique)', money(abf(c), K.cur)]); }
+  if (cty === 'CA') { const w = qcWeeks(a); R.push(['Indemnité compensatrice (art. 83)', w ? money(sal * 12 / 52 * w, K.cur) : 'non due']); R.push(['Recours (art. 124 LNT)', a >= 2 ? 'possible : plainte à la CNESST dans les 45 jours' : 'non (moins de 2 ans de service continu)']); }
+  if (cty === 'SG') { R.push(['Retrenchment benefit (usage)', a >= 2 ? money(sal / 2 * Math.floor(a), K.cur) + ' à ' + money(sal * Math.floor(a), K.cur) : 'non dû par usage (moins de 2 ans de service)']); R.push(['Recours', 'plainte TADM dans le mois suivant le dernier jour']); }
+  return `<dl class="gp-dl">${R.map(([x, y]) => `<dt>${esc(x)}</dt><dd>${esc(y)}</dd>`).join('')}</dl><p class="gp-mut">Montants indicatifs convertis en ${esc(K.cur)} depuis le salaire du dossier. Vérifier le contrat et les accords applicables.</p>`;
+}
+function composerV(T, c) {
+  const o = st.envo, K = CTYS[T.cty].co, w = esReason(st.tpl), ds = G().ds;
+  const sel = (k, opts) => `<select data-gpf="eo:${k}">${Object.entries(opts).map(([a, b]) => `<option value="${a}"${o[k] === a ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
+  return `<section class="gp-panel gp-form"><h3>Envoi pour signature électronique</h3>
+  <div class="wide gp-ds"><span class="gp-dsl">${o.prov === 'docusign' ? 'DS' : 'E'}</span><div><b>${o.prov === 'docusign' ? 'DocuSign eSignature' : 'Signature intégrée Eunomia'}</b><small>${o.prov === 'docusign' ? (ds.on ? 'Connecteur actif · environnement ' + (ds.env === 'demo' ? 'de démonstration' : 'de production') : 'Connecteur déconnecté : reconnectez-le dans l’onglet Signatures électroniques') : 'Signature, horodatage et certificat gérés par Eunomia'}</small></div></div>
+  ${w ? `<div class="wide gp-warn">⚠ ${esc(w)}</div>` : ''}
+  <label class="wide"><span>Fournisseur</span>${sel('prov', { docusign: 'DocuSign eSignature', interne: 'Signature intégrée Eunomia' })}</label>
+  <label><span>Niveau de signature</span>${sel('lvl', LVL)}</label><label><span>Authentification du salarié</span>${sel('auth', AUTH)}</label>
+  <label><span>Expiration (jours)</span><input type="number" min="1" max="60" data-gpf="eo:exp" value="${esc(o.exp)}"></label><label><span>Relance automatique (jours)</span><input type="number" min="0" max="15" data-gpf="eo:rem" value="${esc(o.rem)}"></label>
+  <label class="ck"><input type="checkbox" data-gpf="eo:cc" ${o.cc ? 'checked' : ''}> Envoyer une copie au manager</label>
+  <label class="wide"><span>Objet de l’e-mail</span><input data-gpf="eo:subj" value="${esc(o.subj)}"></label>
+  <label class="wide"><span>Message au collaborateur</span><textarea data-gpf="eo:msg" rows="3">${esc(o.msg)}</textarea></label>
+  <div class="wide gp-signers"><b>Circuit de signature</b><ol><li><span>1</span><div>${esc(K.sig)} · ${esc(K.sigT)}<small>signe maintenant, pour l’employeur</small></div></li><li><span>2</span><div>${esc(nm(c))} · ${esc(c.email || '')}<small>reçoit l’e-mail et signe depuis son espace Eunomia</small></div></li></ol></div>
+  <div class="wide"><span class="gp-lab">Signature de ${esc(K.sig)}</span>${padHTML('emp', K.sig)}</div>
+  <div class="wide gp-row">${B('Annuler', 'envcancel', '', 'ghost')}${B(svg('M22 2L11 13M22 2l-7 20-4-9-9-4z', 14) + ' Signer et envoyer', 'envsend')}</div></section>`;
+}
 function editorV() {
-  const T = TPL[st.tpl], c = C(st.cid), P = st.proc && PROC.find(p => p.id === st.proc), people = DB().collabs.filter(isA).slice().sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
-  const fld = k => { const [l, t, o] = FLD[k], v = st.d[k]; if (t === 'area') return `<label class="wide"><span>${esc(l)}</span><textarea data-gpf="d:${k}" rows="3">${esc(v || '')}</textarea></label>`; if (t === 'check') return `<label class="ck"><input type="checkbox" data-gpf="d:${k}" ${v ? 'checked' : ''}> ${esc(l)}</label>`; if (t === 'sel') return `<label><span>${esc(l)}</span><select data-gpf="d:${k}">${o.map(([a, b]) => `<option value="${a}"${v === a ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`; return `<label><span>${esc(l)}</span><input type="${t}" data-gpf="d:${k}" value="${esc(v ?? '')}"></label>`; };
-  const warn = [];
+  const T = TPL[st.tpl], c0 = C(st.cid), c = c0 && ctyOf(c0) === T.cty ? c0 : null, P = st.proc && PROC.find(p => p.id === st.proc), people = DB().collabs.filter(x => isA(x) && ctyOf(x) === T.cty).slice().sort((a, b) => (a.nom || '').localeCompare(b.nom || ''));
+  const fld = k => { const [l0, t, o] = FLD[k], l = (T.fl && T.fl[k]) || l0, v = st.d[k]; if (t === 'area') return `<label class="wide"><span>${esc(l)}</span><textarea data-gpf="d:${k}" rows="3">${esc(v || '')}</textarea></label>`; if (t === 'check') return `<label class="ck"><input type="checkbox" data-gpf="d:${k}" ${v ? 'checked' : ''}> ${esc(l)}</label>`; if (t === 'sel') return `<label><span>${esc(l)}</span><select data-gpf="d:${k}">${o.map(([a, b]) => `<option value="${a}"${v === a ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`; return `<label><span>${esc(l)}</span><input type="${t}" data-gpf="d:${k}" value="${esc(v ?? '')}"></label>`; };
+  const warn = [], m = st.mode || T.mode;
   if (c && st.d.dateEnt && /^conv_(lic|san|eco)/.test(st.tpl)) { const min = addJO(addD(nextOuvrable(TODAY()), 1), 5); if (st.d.dateEnt < min) warn.push('Entretien trop proche : avec un envoi aujourd’hui, il ne peut pas avoir lieu avant le ' + frL(min) + ' (5 jours ouvrables après la présentation).'); }
   if (c && st.d.dateEnt && /^lic_|^map_disc|^retro/.test(st.tpl)) { const min = addJO(st.d.dateEnt, st.tpl === 'lic_eco' ? 7 : 2); if (TODAY() < min) warn.push('Notification trop tôt : elle ne peut pas partir avant le ' + frL(min) + '.'); if (P && P.disc && TODAY() > addM(st.d.dateEnt, 1)) warn.push('Plus d’un mois depuis l’entretien : la sanction disciplinaire ne peut plus être notifiée (L. 1332-2).'); }
-  if (c && st.d.dateFaits && TPL[st.tpl] && /avert|blame|map_|conv_san|lic_(cr|fg|fl)|retro/.test(st.tpl) && st.d.dateFaits < addM(TODAY(), -2)) warn.push('Faits datant de plus de 2 mois : vérifier la date de connaissance par l’employeur (prescription, L. 1332-4).');
+  if (c && st.d.dateFaits && T.cty === 'FR' && /avert|blame|map_|conv_san|lic_(cr|fg|fl)|retro/.test(st.tpl) && st.d.dateFaits < addM(TODAY(), -2)) warn.push('Faits datant de plus de 2 mois : vérifier la date de connaissance par l’employeur (prescription, L. 1332-4).');
   if (st.tpl === 'mise_dem' && (+st.d.delai || 0) < 15) warn.push('Le délai accordé doit être d’au moins 15 jours (R. 1237-13).');
+  if (c && st.tpl === 'kuend_frist' && st.d.dateFaits && addD(st.d.dateFaits, 14) < TODAY()) warn.push('Plus de 2 semaines depuis la connaissance des faits : le licenciement sans préavis n’est plus possible (§ 626 al. 2 BGB).');
+  if (c && T.cty !== 'FR' && st.d.termin && /kuend_ord|kuend_probe|qc_cess|sg_notice/.test(st.tpl)) { const N = noticeX(c, T.cty, st.tpl); if (st.d.termin < N.end) warn.push('Date de fin antérieure au préavis minimal : ' + frL(N.end) + ' au plus tôt (' + N.t + ').'); }
+  if (c && m === 'esign' && T.es === 'no') warn.push(esReason(st.tpl));
   if (c && !c.adresse) warn.push('Adresse absente du dossier : complétez-la avant l’envoi.');
-  return `<div class="gp-bar">${B('← ' + (st.proc ? 'Retour à la procédure' : 'Toutes les procédures'), 'backtpl', '', 'ghost')}<span class="gp-sp"></span>${c ? B(svg('M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z', 14) + ' Imprimer', 'print', '', 'ghost') + B(svg('M12 3v12M7 10l5 5 5-5M4 19h16', 14) + ' Word', 'word', '', 'ghost') + B(svg('M12 3v12M7 10l5 5 5-5M4 19h16', 14) + ' PDF', 'pdf', '', 'ghost') + B(svg('M22 2L11 13M22 2l-7 20-4-9-9-4z', 14) + ' Envoyer au collaborateur', 'send') : ''}</div>
-  <div class="gp-ed"><section class="gp-panel gp-form"><h3>${esc(T.t)}</h3>
-  <label class="wide"><span>Collaborateur</span><select data-gpf="cid"><option value="">— Choisir —</option>${people.map(x => `<option value="${x.id}"${st.cid == x.id ? ' selected' : ''}>${esc(nm(x))} · ${esc(x.matricule || '')} · ${esc(x.intitule_poste || '')}</option>`).join('')}</select></label>
-  ${c ? `<div class="wide gp-dos"><b>${esc(nm(c))}</b><small>${esc(c.adresse || 'adresse non renseignée')}, ${esc(c.ville || '')}<br>${esc(c.intitule_poste || '')} · ${esc(SVC[c.code_service] || c.code_service || '')} · ${esc(c.type_contrat || '')} · entrée le ${fr(c.date_embauche)} (${esc(ancTxt(yrs(c.date_embauche)))})</small>${B('Ouvrir le dossier', 'fiche', c.id, 'link sm')}</div>
-  <label class="wide"><span>Mode d’envoi</span><select data-gpf="mode">${Object.entries(MODE).map(([k, l]) => `<option value="${k}"${(st.mode || T.mode) === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${(st.mode || T.mode) === 'lrar' ? `<label class="wide"><span>Numéro de recommandé</span><input data-gpf="d:ref" value="${esc(st.d.ref || '')}" placeholder="1A 123 456 7890 1"></label>` : ''}
-  ${T.f.map(fld).join('')}${warn.length ? `<div class="wide gp-warn">${warn.map(w => '⚠ ' + esc(w)).join('<br>')}</div>` : ''}${simBox(c, P)}` : '<p class="gp-mut wide">Choisissez un collaborateur : le courrier se remplit avec son dossier (identité, adresse, poste, ancienneté).</p>'}</section>
+  const esBtn = T.es === 'no' ? `<button type="button" class="gp-btn ghost" disabled title="${esc(esReason(st.tpl))}">✍ Signature manuscrite obligatoire</button>` : B('✎ Signature électronique', 'esig', '', 'ghost');
+  const modes = Object.entries(MODES[T.cty]).filter(([k]) => k !== 'esign' || T.es !== 'no');
+  return `<div class="gp-bar">${B('← ' + (st.proc ? 'Retour à la procédure' : 'Toutes les procédures'), 'backtpl', '', 'ghost')}<span class="gp-sp"></span>${c && !st.envNew ? B(svg('M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z', 14) + ' Imprimer', 'print', '', 'ghost') + B(svg('M12 3v12M7 10l5 5 5-5M4 19h16', 14) + ' Word', 'word', '', 'ghost') + B(svg('M12 3v12M7 10l5 5 5-5M4 19h16', 14) + ' PDF', 'pdf', '', 'ghost') + esBtn + B(svg('M22 2L11 13M22 2l-7 20-4-9-9-4z', 14) + ' Envoyer au collaborateur', 'send') : ''}</div>
+  <div class="gp-ed">${st.envNew && c ? composerV(T, c) : `<section class="gp-panel gp-form"><h3>${ctyBadge(T.cty)} ${esc(T.t)}</h3>
+  <label class="wide"><span>Collaborateur (${esc(CTYS[T.cty].n)})</span><select data-gpf="cid"><option value="">— Choisir —</option>${people.map(x => `<option value="${x.id}"${c && c.id == x.id ? ' selected' : ''}>${esc(nm(x))} · ${esc(x.matricule || '')} · ${esc(x.intitule_poste || '')}</option>`).join('')}</select></label>
+  ${c ? `<div class="wide gp-dos"><b>${esc(nm(c))}</b><small>${esc(c.adresse || 'adresse non renseignée')}, ${esc(c.ville || '')} · ${esc(c.email || '')}<br>${esc(c.intitule_poste || '')} · ${esc(SVC[c.code_service] || c.code_service || '')} · ${esc(c.type_contrat || '')} · entrée le ${fr(c.date_embauche)} (${esc(ancTxt(yrs(c.date_embauche)))})</small>${B('Ouvrir le dossier', 'fiche', c.id, 'link sm')}</div>
+  <label class="wide"><span>Mode d’envoi</span><select data-gpf="mode">${modes.map(([k, l]) => `<option value="${k}"${m === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${REG.includes(m) ? `<label class="wide"><span>Numéro de recommandé</span><input data-gpf="d:ref" value="${esc(st.d.ref || '')}" placeholder="1A 123 456 7890 1"></label>` : ''}
+  ${T.f.map(fld).join('')}${warn.length ? `<div class="wide gp-warn">${warn.map(w => '⚠ ' + esc(w)).join('<br>')}</div>` : ''}${simBox(c, P)}<div class="wide gp-law sm">Signature électronique (${esc(CTYS[T.cty].n)}) : ${esc(CTYS[T.cty].es)}</div>` : `<p class="gp-mut wide">${people.length ? 'Choisissez un collaborateur : le courrier se remplit avec son dossier (identité, adresse, poste, ancienneté).' : 'Aucun collaborateur actif dans ce pays.'}</p>`}</section>`}
   <section class="gp-prev">${c ? letterHTML(st.tpl, c, st.d, st.mode) : '<div class="gp-empty">Aperçu du courrier</div>'}</section></div>`;
 }
 function casV() {
   const L = G().cases.slice().sort((a, b) => (a.st === 'Clôturée') - (b.st === 'Clôturée') || b.at.localeCompare(a.at));
   return `<div class="gp-intro"><div><b>Procédures en cours</b><span>Suivi des dossiers ouverts : étapes, courriers envoyés et prochaines échéances légales.</span></div></div>
-  ${L.length ? L.map(x => { const p = PROC.find(q => q.id === x.proc), c = C(x.cid), done = x.done || []; return `<section class="gp-panel gp-case"><div class="gp-ch"><div><b>${esc(p.t)}</b><small>${esc(nm(c))} · ouvert le ${frT(x.at)} par ${esc(x.by)}</small></div>${x.st === 'Clôturée' ? badge('Clôturée', 'g') : badge('En cours', 'w')}</div>
-  <ol class="gp-trk">${p.steps.map(([t], i) => `<li class="${done.includes(i) ? 'ok' : ''}"><button type="button" data-gp="stepok" data-id="${x.id}:${i}" ${x.st === 'Clôturée' ? 'disabled' : ''}>${done.includes(i) ? '✓' : i + 1}</button><span>${esc(t)}</span></li>`).join('')}</ol>
-  ${(x.letters || []).length ? `<div class="gp-lts">${x.letters.map(l => `<span>${esc(TPL[l.tpl].t)} · ${esc(MODE[l.mode])}${l.ref ? ' n° ' + esc(l.ref) : ''} · ${frT(l.at)}</span>`).join('')}</div>` : ''}
+  ${L.length ? L.map(x => { const p = PROC.find(q => q.id === x.proc), c = C(x.cid), done = x.done || []; return `<section class="gp-panel gp-case"><div class="gp-ch"><div><b>${ctyBadge(p.cty)} ${esc(p.t)}</b><small>${esc(nm(c))} · ouvert le ${frT(x.at)} par ${esc(x.by)}</small></div>${x.st === 'Clôturée' ? badge('Clôturée', 'g') : badge('En cours', 'w')}</div>
+  <ol class="gp-trk">${p.steps.map(([t], i) => `<li class="${done.includes(i) ? 'ok' : ''}"><button type="button" data-gp="stepok" data-id="${x.id}:${i}" ${x.st === 'Clôturée' ? 'disabled' : ''} aria-label="Étape ${i + 1}">${done.includes(i) ? '✓' : i + 1}</button><span>${esc(t)}</span></li>`).join('')}</ol>
+  ${(x.letters || []).length ? `<div class="gp-lts">${x.letters.map(l => `<span>${esc(TPL[l.tpl].t)} · ${esc(modeL(l.tpl, l.mode))}${l.ref ? ' n° ' + esc(l.ref) : ''} · ${frT(l.at)}</span>`).join('')}</div>` : ''}
   <div class="gp-ca">${p.tpl.map(k => B(esc(TPL[k].t), 'casetpl', x.id + ':' + k, 'sm ghost')).join('')}${x.st === 'Clôturée' ? '' : B('Clôturer', 'caseclose', x.id, 'sm link')}</div></section>`; }).join('') : '<section class="gp-panel"><p class="gp-mut">Aucune procédure ouverte. Ouvrez-en une depuis la Gestion administrative.</p></section>'}`;
+}
+function dsCard() {
+  const ds = G().ds, n = Object.values(TPL).filter(t => t.es !== 'no').length;
+  return `<section class="gp-panel gp-dsc"><div class="gp-dsh"><span class="gp-dsl">DS</span><div><b>Connecteur DocuSign eSignature</b><small><span class="gp-dot ${ds.on ? 'on' : ''}"></span>${ds.on ? 'Connecté' : 'Déconnecté'} · ${ds.env === 'demo' ? 'environnement de démonstration (demo.docusign.net)' : 'production'} · synchronisé le ${frT(ds.last)}</small></div><span class="gp-sp"></span>${B(ds.on ? 'Déconnecter' : 'Connecter', 'dson', '', 'ghost sm')}${B('Tester la connexion', 'dstest', '', 'ghost sm')}${B('Synchroniser les statuts', 'dssync', '', 'sm')}</div>
+  <dl class="gp-dl gp-dl2"><dt>Compte DocuSign</dt><dd>${esc(ds.acct)}</dd><dt>Authentification</dt><dd>OAuth 2.0 JWT Grant · utilisateur d’intégration ${esc(ds.user)}</dd><dt>Webhook DocuSign Connect</dt><dd>${esc(ds.hook)}</dd><dt>Modèles synchronisés</dt><dd>${n} modèles signables (FR, DE, CA-QC, SG)</dd><dt>Fournisseur par défaut</dt><dd><select data-gpf="dsdef"><option value="docusign"${ds.def === 'docusign' ? ' selected' : ''}>DocuSign eSignature</option><option value="interne"${ds.def === 'interne' ? ' selected' : ''}>Signature intégrée Eunomia</option></select></dd></dl>
+  <p class="gp-mut">Démonstration : les envois sont simulés dans le navigateur. En production, Eunomia crée l’enveloppe par l’API DocuSign eSignature REST v2.1 (POST /v2.1/accounts/{accountId}/envelopes), reçoit les changements de statut par DocuSign Connect, puis archive le document signé et le certificat de signature dans le dossier du collaborateur.</p></section>`;
+}
+function sigV() {
+  if (st.envId) { const e = G().env.find(x => x.id === st.envId); if (e) return envV(e); st.envId = null; }
+  const L = G().env, f = st.envF, S = ENVST, fl = L.filter(e => f === 'all' || (f === 'att' && ['Envoyée', 'Consultée'].includes(S(e))) || (f === 'ok' && S(e) === 'Complétée') || (f === 'ko' && ['Refusée', 'Annulée', 'Expirée'].includes(S(e))));
+  const done = L.filter(e => S(e) === 'Complétée' && e.done), h = done.length ? done.reduce((a, e) => a + (new Date(e.done) - new Date(e.at)), 0) / done.length / 36e5 : 0;
+  const K = [['Enveloppes', L.length], ['En attente', L.filter(e => ['Envoyée', 'Consultée'].includes(S(e))).length], ['Complétées', done.length], ['Refusées ou expirées', L.filter(e => ['Refusée', 'Expirée'].includes(S(e))).length], ['Délai moyen de signature', done.length ? (h < 1 ? Math.max(1, Math.round(h * 60)) + ' min' : h.toFixed(1).replace('.', ',') + ' h') : '—']];
+  return `${dsCard()}<div class="gp-kpis">${K.map(([l, v]) => `<div><small>${esc(l)}</small><b>${esc(v)}</b></div>`).join('')}</div>
+  <div class="gp-bar"><div class="gp-seg">${[['all', 'Toutes'], ['att', 'En attente'], ['ok', 'Complétées'], ['ko', 'Refusées, annulées, expirées']].map(([k, l]) => `<button type="button" class="${f === k ? 'on' : ''}" data-gp="envf" data-id="${k}">${esc(l)}</button>`).join('')}</div></div>
+  <section class="gp-panel gp-tw"><table class="gp-tbl"><thead><tr><th>Document</th><th>Collaborateur</th><th>Pays</th><th>Fournisseur</th><th>Envoyée le</th><th>Signatures</th><th>Statut</th><th></th></tr></thead><tbody>${fl.map(e => { const c = C(e.cid), sg = e.signers.filter(x => ['Signé', 'Reçu'].includes(x.st)).length; return `<tr><td><b>${esc(e.subj)}</b><small>${e.kind === 'ack' ? 'Accusé de réception' : LVL[e.lvl] || ''}</small></td><td>${esc(nm(c))}</td><td>${ctyBadge(e.cty)}</td><td>${e.prov === 'docusign' ? 'DocuSign' : 'Eunomia'}</td><td>${frT(e.at)}</td><td>${sg}/${e.signers.length}</td><td>${stB(S(e))}</td><td>${B('Ouvrir', 'envview', e.id, 'sm ghost')}</td></tr>`; }).join('') || '<tr><td colspan="8" class="gp-mut">Aucune enveloppe. Envoyez un courrier en signature électronique depuis la Gestion administrative.</td></tr>'}</tbody></table></section>`;
+}
+function envV(e) {
+  const c = C(e.cid), S = ENVST(e), open = ['Envoyée', 'Consultée'].includes(S), pending = e.signers.find(x => !['Signé', 'Reçu'].includes(x.st));
+  return `<div class="gp-bar">${B('← Toutes les enveloppes', 'envback', '', 'ghost')}<span class="gp-sp"></span>${open ? B('Ouvrir comme le destinataire', 'envsim', e.id, 'ghost') + B('Relancer', 'envrem', e.id, 'ghost') + B(st.voidArm === e.id ? 'Confirmer l’annulation' : 'Annuler l’enveloppe', 'envvoid', e.id, 'ghost' + (st.voidArm === e.id ? ' danger' : '')) : ''}${B(svg('M12 3v12M7 10l5 5 5-5M4 19h16', 14) + (S === 'Complétée' ? ' PDF signé et certificat' : ' PDF et certificat'), 'envpdf', e.id)}</div>
+  <div class="gp-pg"><section class="gp-prev">${letterHTML(e.tpl, c, e.d, e.mode, false, sigsOf(e))}</section>
+  <div class="gp-side"><section class="gp-panel"><div class="gp-ch"><h3>${esc(e.subj)}</h3>${stB(S)}</div><dl class="gp-dl"><dt>ID d’enveloppe</dt><dd class="gp-mono">${esc(e.id)}</dd><dt>Fournisseur</dt><dd>${e.prov === 'docusign' ? 'DocuSign eSignature' : 'Signature intégrée Eunomia'}</dd><dt>Type</dt><dd>${e.kind === 'ack' ? 'Accusé de réception électronique' : esc(LVL[e.lvl] || '')}</dd><dt>Authentification</dt><dd>${esc(AUTH[e.auth] || '')}</dd><dt>Pays</dt><dd>${esc(CTYS[e.cty].n)}</dd><dt>Envoyée le</dt><dd>${frT(e.at)} par ${esc(e.by)}</dd><dt>Expire le</dt><dd>${fr(e.exp)}</dd>${e.done ? `<dt>Complétée le</dt><dd>${frT(e.done)}</dd>` : ''}${e.rem ? `<dt>Relance auto.</dt><dd>tous les ${e.rem} jours</dd>` : ''}<dt>Empreinte SHA-256</dt><dd class="gp-mono">${esc((e.hash || '').slice(0, 32))}…</dd></dl>${pending && open ? `<p class="gp-mut">En attente de ${esc(pending.name)}.</p>` : ''}</section>
+  <section class="gp-panel"><h3>Signataires</h3><ol class="gp-sgl">${e.signers.map((s, i) => `<li><span>${i + 1}</span><div><b>${esc(s.name)}</b><small>${s.k === 'emp' ? 'Employeur · ' + esc(s.title || '') : 'Collaborateur'} · ${esc(s.email || '')}${s.at ? ' · ' + frT(s.at) : ''}${s.auth ? ' · ' + esc(s.auth) : ''}${s.motif ? ' · motif : ' + esc(s.motif) : ''}</small></div>${sgB(s.st)}</li>`).join('')}</ol>${e.cc ? `<p class="gp-mut">Copie : ${esc(e.cc.name)} (${esc(e.cc.email)})</p>` : ''}</section>
+  <section class="gp-panel"><h3>Journal d’audit</h3><ol class="gp-aud">${e.ev.slice().reverse().map(x => `<li><b>${frT(x.at)}</b><span>${esc(x.t)}</span><small>IP ${esc(x.ip)}</small></li>`).join('')}</ol></section></div></div>`;
 }
 
 /* ---------------- fichiers ---------------- */
 const dl = (name, data, mime) => { const b = data instanceof Blob ? data : new Blob([data], { type: mime }); if (window.__EUN_SAVE) window.__EUN_SAVE(name, b); };
-const fileBase = () => { const c = C(st.cid); return (TPL[st.tpl].t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 50) + '_' + (c ? (c.nom || '').normalize('NFD').replace(/[̀-ͯ]/g, '') : '') + '_' + TODAY()).replace(/_+/g, '_'); };
+const slug = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^A-Za-z0-9]+/g, '_');
+const baseOf = (tid, c) => (slug(TPL[tid].t).slice(0, 50) + '_' + (c ? slug(c.nom) : '') + '_' + TODAY()).replace(/_+/g, '_');
+const fileBase = () => baseOf(st.tpl, C(st.cid));
 const docHTML = (inner, title) => `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{margin:0;background:#fff}${LCSS}</style></head><body>${inner}</body></html>`;
-function printLetter() {
-  const c = C(st.cid); if (!c) return; const html = docHTML(letterHTML(st.tpl, c, st.d, st.mode, true), TPL[st.tpl].t);
+function printHTML(html) {
   let f = document.getElementById('gp-print'); if (f) f.remove(); f = document.createElement('iframe'); f.id = 'gp-print'; f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
   setTimeout(() => { try { w.focus(); w.print(); } catch (e) { toast('Impression bloquée par le navigateur : utilisez le téléchargement PDF ou Word.', 'w'); } }, 250);
 }
-function pdfLetter() {
-  const X = window.__EUN_DECK, c = C(st.cid); if (!X || !X.pdf || !c) return null;
-  const T = TPL[st.tpl], P = body(st.tpl, c, st.d), M = civ(c), m = st.mode || T.mode, E2 = X.E, PW = 595, PH = 842, ML = 64, CW = PW - 2 * ML, pages = []; let pg, y;
-  const np = () => { pg = { bg: '#FFFFFF', els: [] }; pages.push(pg); y = 56; };
+function printLetter() { const c = C(st.cid); if (c) printHTML(docHTML(letterHTML(st.tpl, c, st.d, st.mode, true), TPL[st.tpl].t)); }
+function pdfDoc(tid, c, d, mode, sig, env) {
+  const X0 = window.__EUN_DECK; if (!X0 || !X0.pdf || !c) return null;
+  const T = TPL[tid], K = CTYS[T.cty || 'FR'].co, X = LX[T.lang || 'fr'], P = body(tid, c, d).filter(Boolean), m = mode || T.mode, E2 = X0.E, PW = 595, PH = 842, ML = 64, CW = PW - 2 * ML, pages = [], two = T.two || tid === 'stc' || tid === 'avenant', date = sig && sig.emp && sig.emp.at ? String(sig.emp.at).slice(0, 10) : TODAY(); let pg, y;
+  const np = () => { pg = { bg: '#FFFFFF', els: [] }; pages.push(pg); y = 56; if (sig) pg.els.push(E2.text(ML - 30, 22, 400, 10, (sig.prov === 'docusign' ? 'DocuSign Envelope ID: ' : 'Enveloppe Eunomia : ') + sig.id, { s: 7, c: '#777777', v: 't' })); };
   const t = (x, yy, w, txt, o) => pg.els.push(E2.text(x, yy, w, 14, String(txt), Object.assign({ s: 10.5, c: '#111111', v: 't', wrap: false }, o || {})));
-  const wrap = (txt, s, w) => { const out = []; String(txt).split('\n').forEach(par => { let line = ''; par.split(' ').forEach(wd => { const tt = line ? line + ' ' + wd : wd; if (X.tw(tt, s) > w && line) { out.push(line); line = wd; } else line = tt; }); out.push(line); }); return out; };
-  const para = (txt, o = {}) => { const s = o.s || 10.5, lh = s * 1.45; wrap(txt, s, CW).forEach(l => { if (y + lh > PH - 60) np(); t(ML, y, CW, l, Object.assign({ s }, o)); y += lh; }); y += o.gap ?? 8; };
+  const wrap = (txt, s, w, b) => { const out = []; String(txt).split('\n').forEach(par => { let line = ''; par.split(' ').forEach(wd => { const tt = line ? line + ' ' + wd : wd; if (X0.tw(tt, s, b) > w && line) { out.push(line); line = wd; } else line = tt; }); out.push(line); }); return out; };
+  const para = (txt, o = {}) => { const s = o.s || 10.5, lh = s * 1.45, w = o.w || CW, x = o.x || ML; wrap(txt, s, w, o.b).forEach(l => { if (y + lh > PH - 60) np(); t(x, y, w, l, Object.assign({ s }, o)); y += lh; }); y += o.gap ?? 8; };
+  const drawSig = (s, x, yy) => { if (!s) return; if (s.typed) { t(x, yy + 18, 220, s.typed, { s: 17, c: '#1B2A6B' }); return; } s.strokes.forEach(k => { const dd = k.map((p, i) => [i ? 'L' : 'M', x + p[0] * .5, yy + p[1] * .5]); if (k.length === 1) dd.push(['L', x + k[0][0] * .5 + .3, yy + k[0][1] * .5]); pg.els.push(E2.path(dd, { l: '#1B2A6B', lw: 1.2 })); }); };
   np();
-  t(ML, y, 240, CO.n, { b: true, s: 11 }); [CO.a1, CO.a2, CO.siret].forEach((l, i) => t(ML, y + 14 + i * 13, 240, l, { s: 9.5, c: '#444444' }));
-  if (!T.noObj) { const rx = PW - ML - 220; t(rx, y + 52, 220, M + ' ' + nm(c), { b: true }); t(rx, y + 66, 220, c.adresse || '[adresse]'); t(rx, y + 80, 220, c.ville || '[ville]'); y += 120; t(ML, y, CW, CO.ville + ', le ' + frL(TODAY())); y += 16; t(ML, y, CW, MODE[m] + (m === 'lrar' ? ' n° ' + (st.d.ref || '1A … … …') : ''), { b: true }); y += 16; para('Objet : ' + T.t, { b: true, gap: 14 }); para(M + ',', { gap: 10 }); }
+  t(ML, y, 260, K.n, { b: true, s: 11 }); [K.a1, K.a2, K.siret].forEach((l, i) => t(ML, y + 14 + i * 13, 300, l, { s: 9.5, c: '#444444' }));
+  if (!T.noObj) { const rx = PW - ML - 220, lines = T.toBR ? ['An den Betriebsrat', 'der ' + K.n, '– im Hause –'] : [X.civ(c) + ' ' + nm(c), c.adresse || X.noAdr, c.ville || '']; lines.forEach((l, i) => t(rx, y + 52 + i * 14, 220, l, { b: i === 0 })); y += 120; t(ML, y, CW, X.date(K.ville, date)); y += 16; t(ML, y, CW, modeL(tid, m) + (REG.includes(m) ? ' ' + X.no + ' ' + (d.ref || '……………') : ''), { b: true }); y += 16; para(X.obj + ' : ' + T.t, { b: true, gap: 14 }); para(T.toBR ? X.helloBR : X.hello(c), { gap: 10 }); }
   else { y += 70; t(ML, y, CW, T.t.toUpperCase(), { b: true, s: 14, a: 'c' }); y += 34; }
   P.forEach(x => para(x));
-  if (!T.noObj) para('Nous vous prions d’agréer, ' + M + ', l’expression de nos salutations distinguées.', { gap: 24 }); else para('Fait à ' + CO.ville + ', le ' + frL(TODAY()), { gap: 18 });
-  if (y > PH - 140) np();
-  if (st.tpl === 'stc') { para('Signature du salarié, précédée de la mention « pour solde de tout compte » :', { gap: 40 }); }
-  t(PW - ML - 220, y, 220, CO.sig, { b: true }); t(PW - ML - 220, y + 14, 220, CO.sigT); y += 50;
-  if (m === 'mp' && !T.noObj) { pg.els.push(E2.line(ML, y, PW - ML, y, '#999999', .6)); y += 10; t(ML, y, CW, 'Remis en main propre contre décharge le ……………………   Signature du salarié :'); }
-  return X.pdf(pages, { w: PW, h: PH });
+  para(T.noObj ? X.fait(K.ville, date) : X.bye(c), { gap: 18 });
+  if (y > PH - 190) np();
+  const em = sig && sig.emp, sa = sig && sig.sal, sTxt = s => s && s.st === 'Signé' ? X.esig + ' ' + frT(s.at) : s && s.st === 'Reçu' ? X.ackR + ' · ' + frT(s.at) : s && s.st === 'Refusé' ? X.ref : X.wait;
+  if (two) {
+    const cx = PW / 2 + 10; t(ML, y, 220, X.emp, { s: 9, c: '#555555' }); t(cx, y, 220, X.sal, { s: 9, c: '#555555' });
+    if (em && em.sig) { drawSig(em.sig, ML, y + 12); t(ML, y + 70, 220, X.esig + ' ' + frT(em.at), { s: 7.5, c: '#666666' }); }
+    if (sa && sa.st === 'Signé') drawSig(sa.sig, cx, y + 12); if (sig) t(cx, y + 70, 220, sTxt(sa), { s: 7.5, c: '#666666' });
+    y += 84; t(ML, y, 220, K.sig, { b: true }); t(ML, y + 14, 220, K.sigT); t(cx, y, 220, nm(c), { b: true }); y += 40;
+  } else {
+    const rx = PW - ML - 220; if (em && em.sig) { drawSig(em.sig, rx, y); t(rx, y + 58, 220, X.esig + ' ' + frT(em.at), { s: 7.5, c: '#666666' }); y += 72; } t(rx, y, 220, K.sig, { b: true }); t(rx, y + 14, 220, K.sigT); y += 44;
+    if (sig && !T.toBR) { if (y > PH - 130) np(); pg.els.push(E2.rr(ML, y, 250, 96, 5, '#FFFFFF', { l: '#C9D1DC', lw: .7 })); t(ML + 10, y + 8, 230, sig.kind === 'ack' ? X.ackR : X.ack, { s: 8.5, c: '#555555' }); if (sa && sa.st === 'Signé') drawSig(sa.sig, ML + 10, y + 20); else t(ML + 10, y + 36, 230, sTxt(sa), { s: 10, c: sa && sa.st === 'Reçu' ? '#15803D' : '#B45309' }); if (sa && sa.st === 'Signé') t(ML + 10, y + 74, 230, sTxt(sa), { s: 7.5, c: '#666666' }); t(ML + 10, y + 84, 230, nm(c), { s: 8.5, b: true }); y += 108; }
+  }
+  if (!sig && !T.noObj && HAND.includes(m) && !T.toBR) { pg.els.push(E2.line(ML, y, PW - ML, y, '#999999', .6)); y += 10; para(X.dech, { s: 10 }); }
+  if (env) {
+    np(); t(ML, y, CW, 'Certificat de signature électronique', { b: true, s: 16 }); y += 24; t(ML, y, CW, env.prov === 'docusign' ? 'DocuSign eSignature · certificat de réalisation (simulation)' : 'Signature intégrée Eunomia · certificat de réalisation (simulation)', { s: 9.5, c: '#555555' }); y += 26;
+    const kv = (k, v) => { t(ML, y, 150, k, { s: 9, c: '#555555' }); const yy = y; para(String(v), { x: ML + 160, w: CW - 160, s: 9.5, gap: 4 }); if (y < yy + 16) y = yy + 16; };
+    kv('ID de l’enveloppe', env.id); kv('Document', T.t); kv('Collaborateur', nm(c)); kv('Pays et droit applicable', CTYS[env.cty].n + ' · ' + CTYS[env.cty].law); kv('Type', env.kind === 'ack' ? 'Accusé de réception électronique' : LVL[env.lvl] || ''); kv('Statut', ENVST(env)); kv('Créée le', frT(env.at) + ' par ' + env.by); kv('Complétée le', env.done ? frT(env.done) : '—'); kv('Empreinte SHA-256', (env.hash || '—').replace(/(.{32})/, '$1 '));
+    y += 10; t(ML, y, CW, 'Signataires', { b: true, s: 12 }); y += 20;
+    env.signers.forEach(s => { kv(s.k === 'emp' ? 'Employeur' : 'Collaborateur', s.name + ' · ' + (s.email || '') + ' · ' + s.st + (s.at ? ' le ' + frT(s.at) : '') + (s.auth ? ' · ' + s.auth : '') + (s.motif ? ' · motif : ' + s.motif : '')); });
+    y += 10; t(ML, y, CW, 'Journal d’audit', { b: true, s: 12 }); y += 20;
+    env.ev.forEach(x => kv(frT(x.at), x.t + ' (IP ' + x.ip + ')'));
+    y += 14; para('Document de démonstration généré par Eunomia : ce certificat simule celui d’un prestataire de signature et n’a pas de valeur probante.', { s: 8.5, c: '#777777' });
+  }
+  return X0.pdf(pages, { w: PW, h: PH });
 }
+const pdfLetter = () => pdfDoc(st.tpl, C(st.cid), st.d, st.mode);
+function envPdf(e) { const b = pdfDoc(e.tpl, C(e.cid), e.d, e.mode, sigsOf(e), e); if (b) dl(baseOf(e.tpl, C(e.cid)) + (ENVST(e) === 'Complétée' ? '_signe' : '') + '.pdf', b, 'application/pdf'); }
 function wordLetter() { const c = C(st.cid); if (!c) return; const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(TPL[st.tpl].t)}</title><style>${LCSS}</style></head><body>${letterHTML(st.tpl, c, st.d, st.mode, true)}</body></html>`; dl(fileBase() + '.doc', '﻿' + html, 'application/msword'); }
+
+/* ---------------- enveloppes ---------------- */
+const msgOf = (T, c) => T.lang === 'de' ? `Guten Tag ${c.prenom || ''},\nanbei erhalten Sie das Dokument „${T.t}“ zur Unterschrift.\nIhre Personalabteilung` : T.lang === 'en' ? `Dear ${c.prenom || ''},\nplease review and sign the document “${T.t}”.\nHuman Resources` : `Bonjour ${c.prenom || ''},\nvous trouverez le document « ${T.t} » à consulter et à signer électroniquement.\nLe service des ressources humaines`;
+async function createEnv(kind) {
+  const c = C(st.cid), T = TPL[st.tpl], K = CTYS[T.cty].co, o = st.envo, now = new Date().toISOString();
+  const e = { id: guid(), kind, prov: kind === 'ack' ? 'interne' : o.prov, lvl: o.lvl, auth: kind === 'ack' ? 'email' : o.auth, tpl: st.tpl, cid: c.id, cty: T.cty, d: JSON.parse(JSON.stringify(st.d)), mode: kind === 'ack' ? (st.mode || T.mode) : 'esign', subj: kind === 'ack' ? T.t : (o.subj || T.t), msg: o.msg, at: now, by: nm(me()), exp: addD(TODAY(), kind === 'ack' ? 30 : (+o.exp || 7)), rem: kind === 'ack' ? 0 : (+o.rem || 0), st: 'Envoyée', signers: [], ev: [] };
+  if (kind === 'sign') e.signers.push({ k: 'emp', name: K.sig, title: K.sigT, email: 'rh@eunomia.fr', st: 'Signé', at: now, sig: sigOf('emp'), auth: 'Session Eunomia authentifiée (' + nm(me()) + ')' });
+  e.signers.push({ k: 'sal', name: nm(c), email: c.email || '', tel: c.tel || '', st: 'Envoyé', at: null, sig: null });
+  if (o.cc && kind === 'sign') { const mg = C(c.id_manager); if (mg) e.cc = { name: nm(mg), email: mg.email || '' }; }
+  evt(e, 'Enveloppe créée par ' + nm(me()) + (e.prov === 'docusign' ? ' via l’API DocuSign eSignature (POST /envelopes)' : ''));
+  if (kind === 'sign') evt(e, 'Signé par ' + K.sig + ' pour l’employeur');
+  evt(e, 'E-mail envoyé à ' + nm(c) + ' (' + (c.email || '') + ')' + (e.cc ? ' ; copie à ' + e.cc.name : ''));
+  try { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body(e.tpl, c, e.d).join('\n'))); e.hash = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (err) { e.hash = ''; }
+  G().env.unshift(e); save(); return e;
+}
+
+/* ---------------- espace du destinataire ---------------- */
+const mst = { eid: null, preview: false, code: '', sent: false, otp: '', consent: false, refuse: false, motif: '', err: '' };
+const MB = (l, a, id = '', cls = '') => `<button type="button" class="gp-btn ${cls}" data-gpm="${a}" data-id="${esc(id)}">${l}</button>`;
+function openSign(eid, preview) {
+  ensure(); const e = G().env.find(x => x.id === eid); if (!e) return;
+  Object.assign(mst, { eid, preview: !!preview, code: String(100000 + (Math.random() * 900000 | 0)), sent: false, otp: '', consent: false, refuse: false, motif: '', err: '' });
+  st.pad.sal = { mode: 'draw', strokes: [], typed: '' };
+  const s = e.signers.find(x => x.k === 'sal'); if (s && s.st === 'Envoyé' && ['Envoyée', 'Consultée'].includes(ENVST(e))) { s.st = 'Consulté'; e.st = 'Consultée'; evt(e, 'Document consulté par ' + s.name + (mst.preview ? ' (simulation depuis l’espace RH)' : '')); save(); }
+  ensureCss(); paintModal(); setTimeout(() => { const x = document.querySelector('#gp-modal .gp-x'); if (x) x.focus(); }, 30);
+}
+function signPanel(e, s) {
+  return `<h4>Signer le document</h4><p class="gp-mut">Lisez le document jusqu’au bout, puis signez.</p>
+  <label class="ck"><input type="checkbox" data-gpm-f="consent" ${mst.consent ? 'checked' : ''}> J’accepte d’utiliser la signature électronique et de recevoir ce document sous forme électronique.</label>
+  ${e.auth !== 'email' ? `<div class="gp-otp"><span>Code de vérification envoyé par SMS au ${esc(maskTel(s.tel))}</span><div>${mst.sent ? `<input data-gpm-f="otp" inputmode="numeric" maxlength="6" value="${esc(mst.otp)}" placeholder="Code à 6 chiffres" aria-label="Code SMS">` : ''}${MB(mst.sent ? 'Renvoyer' : 'Recevoir le code', 'code', '', 'ghost sm')}</div></div>` : ''}
+  <span class="gp-lab">Votre signature</span>${padHTML('sal', s.name)}
+  ${mst.err ? `<div class="gp-warn">${esc(mst.err)}</div>` : ''}
+  ${mst.refuse ? `<label class="gp-fl"><span>Motif du refus</span><textarea data-gpm-f="motif" rows="2">${esc(mst.motif)}</textarea></label><div class="gp-row">${MB('Retour', 'refuse0', '', 'ghost')}${MB('Confirmer le refus', 'refuseok', '', 'danger')}</div>` : `<div class="gp-row">${MB('Refuser de signer', 'refuse', '', 'ghost')}${MB('✎ Signer', 'sign')}</div>`}`;
+}
+function ackPanel(e) { return `<h4>Accuser réception</h4><p class="gp-mut">Ce courrier vous a été adressé (${esc(modeL(e.tpl, e.mode).toLowerCase())}). Confirmez que vous l’avez reçu et lu.</p><label class="ck"><input type="checkbox" data-gpm-f="consent" ${mst.consent ? 'checked' : ''}> J’ai reçu et lu ce courrier.</label>${mst.err ? `<div class="gp-warn">${esc(mst.err)}</div>` : ''}<div class="gp-row">${MB('Télécharger le PDF', 'pdf', '', 'ghost')}${MB('J’accuse réception', 'ack')}</div>`; }
+function paintModal() {
+  let m = document.getElementById('gp-modal'); const e = mst.eid && G().env.find(x => x.id === mst.eid);
+  if (!e) { if (m) m.remove(); document.body.classList.remove('gp-lock'); return; }
+  if (!m) { m = document.createElement('div'); m.id = 'gp-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Signature du document'); document.body.appendChild(m); }
+  document.body.classList.add('gp-lock');
+  const c = C(e.cid), s = e.signers.find(x => x.k === 'sal'), S = ENVST(e), done = ['Signé', 'Reçu'].includes(s.st);
+  m.innerHTML = `<div class="gp-mb"><header><span class="gp-dsl">${e.prov === 'docusign' ? 'DS' : 'E'}</span><div><b>${esc(e.subj)}</b><small>${e.prov === 'docusign' ? 'Signature électronique via DocuSign (simulation)' : 'Espace sécurisé Eunomia'} · de ${esc(CTYS[e.cty].co.n)} · expire le ${fr(e.exp)}</small></div><button type="button" class="gp-x" data-gpm="close" aria-label="Fermer">×</button></header>
+  ${mst.preview ? `<div class="gp-sim">Simulation : vous agissez à la place de ${esc(s.name)}, comme s’il ouvrait le lien reçu par e-mail.</div>` : ''}
+  ${e.msg && e.kind === 'sign' ? `<div class="gp-msg">${esc(e.msg).replace(/\n/g, '<br>')}</div>` : ''}
+  <div class="gp-mc"><div class="gp-mdoc">${letterHTML(e.tpl, c, e.d, e.mode, false, sigsOf(e))}</div>
+  <div class="gp-mact">${done ? `<div class="gp-okb">✓ ${e.kind === 'ack' ? 'Accusé de réception enregistré' : 'Document signé'} le ${frT(s.at)}</div><p class="gp-mut">Une copie est disponible dans votre dossier.</p>${MB('Télécharger le PDF signé', 'pdf')}${MB('Fermer', 'close', '', 'ghost')}` : s.st === 'Refusé' || !['Envoyée', 'Consultée'].includes(S) ? `<div class="gp-warn">Cette enveloppe est ${esc(S.toLowerCase())}.</div>${MB('Fermer', 'close', '', 'ghost')}` : e.kind === 'ack' ? ackPanel(e) : signPanel(e, s)}</div></div></div>`;
+  bindPads(m);
+}
+function finishEnv(e, c, txt) { e.st = 'Complétée'; e.done = new Date().toISOString(); evt(e, 'Enveloppe complétée' + (e.prov === 'docusign' ? ' (statut « completed » reçu par DocuSign Connect)' : '') + ' : document et certificat archivés dans le dossier'); try { c.docs = c.docs || []; c.docs.unshift({ id: uid('d'), nom: TPL[e.tpl].t + ' (' + txt + ', ' + new Date().toLocaleDateString('fr-FR') + ').pdf', type: 'Courrier RH signé', date: TODAY(), by: 'Signature électronique', confidentiel: true }); } catch (x) {} audit('Enveloppe complétée : ' + TPL[e.tpl].t + ' · ' + nm(c)); }
+function mact(a, id) {
+  if (a === 'open') return openSign(id, false);
+  const e = mst.eid && G().env.find(x => x.id === mst.eid); if (!e && a !== 'close') return;
+  const c = e && C(e.cid), s = e && e.signers.find(x => x.k === 'sal');
+  switch (a) {
+    case 'close': mst.eid = null; paintModal(); rerender(); break;
+    case 'code': mst.sent = true; mst.code = String(100000 + (Math.random() * 900000 | 0)); evt(e, 'Code SMS envoyé au ' + maskTel(s.tel)); save(); toast('Code envoyé par SMS (démonstration) : ' + mst.code, 'i'); paintModal(); break;
+    case 'sign': {
+      mst.err = ''; const sg = sigOf('sal');
+      if (!mst.consent) mst.err = 'Cochez la case d’acceptation de la signature électronique.';
+      else if (e.auth !== 'email' && !mst.sent) mst.err = 'Demandez le code de vérification par SMS.';
+      else if (e.auth !== 'email' && mst.otp.trim() !== mst.code) mst.err = 'Code de vérification incorrect.';
+      else if (!sg) mst.err = 'Apposez votre signature (dessin ou saisie).';
+      if (mst.err) return paintModal();
+      s.st = 'Signé'; s.at = new Date().toISOString(); s.sig = sg; s.auth = e.auth === 'email' ? 'Lien e-mail' : e.auth === 'id' ? 'Code SMS et pièce d’identité vérifiés' : 'Code SMS vérifié';
+      evt(e, 'Signé par ' + s.name + ' (' + s.auth + ')' + (mst.preview ? ', simulation RH' : '')); finishEnv(e, c, 'signé'); save(); toast('Document signé : merci, une copie est classée dans votre dossier.'); paintModal(); break;
+    }
+    case 'ack': if (!mst.consent) { mst.err = 'Cochez la case pour confirmer la réception.'; return paintModal(); } s.st = 'Reçu'; s.at = new Date().toISOString(); evt(e, 'Accusé de réception par ' + s.name + (mst.preview ? ' (simulation RH)' : '')); finishEnv(e, c, 'accusé de réception'); save(); toast('Accusé de réception enregistré.'); paintModal(); break;
+    case 'refuse': mst.refuse = true; paintModal(); break;
+    case 'refuse0': mst.refuse = false; paintModal(); break;
+    case 'refuseok': s.st = 'Refusé'; s.at = new Date().toISOString(); s.motif = mst.motif.trim(); e.st = 'Refusée'; evt(e, 'Signature refusée par ' + s.name + (s.motif ? ' : ' + s.motif : '')); audit('Signature refusée : ' + TPL[e.tpl].t + ' · ' + nm(c)); save(); toast('Refus enregistré et transmis aux ressources humaines.', 'w'); paintModal(); break;
+    case 'pdf': envPdf(e); break;
+  }
+}
+function inbox(main) {
+  main.querySelectorAll('#gp-inbox').forEach(x => x.remove()); const u = me(); if (!u) return;
+  ensure(); const L = G().env.filter(e => e.cid == u.id && ['Envoyée', 'Consultée'].includes(ENVST(e)));
+  if (!L.length) return; ensureCss();
+  main.insertAdjacentHTML('afterbegin', `<div id="gp-inbox" class="gp-inb" role="region" aria-label="Documents à traiter"><div class="gp-inbh"><span class="gp-dsl">✎</span><div><b>${L.length} document${L.length > 1 ? 's' : ''} à traiter</b><small>Courriers des ressources humaines à signer électroniquement ou à confirmer.</small></div></div>${L.map(e => `<div class="gp-inbr"><div><b>${esc(e.subj)}</b><small>${e.kind === 'ack' ? 'Accusé de réception demandé' : 'Signature demandée' + (e.prov === 'docusign' ? ' via DocuSign' : '')} · reçu le ${frT(e.at)} · expire le ${fr(e.exp)}</small></div><button type="button" class="gp-btn" data-gpm="open" data-id="${e.id}">${e.kind === 'ack' ? 'Consulter' : 'Consulter et signer'}</button></div>`).join('')}</div>`);
+}
 
 /* ---------------- actions ---------------- */
 const rerender = () => { try { E().render(); } catch (e) { paint(); } };
-function openTpl(k, cid) { st.tpl = k; if (cid) st.cid = +cid; const c = C(st.cid); st.d = c ? defaults(c, k) : {}; st.mode = null; }
-function act(a, id) {
+function openTpl(k, cid) { st.tpl = k; st.envNew = false; if (cid) st.cid = +cid; let c = C(st.cid); if (c && ctyOf(c) !== TPL[k].cty) { c = null; st.cid = null; } st.d = c ? defaults(c, k) : {}; st.mode = null; st.cty = TPL[k].cty; }
+async function act(a, id) {
   switch (a) {
-    case 'tab': st.tab = id; st.tpl = null; st.proc = null; rerender(); break;
+    case 'tab': st.tab = id; st.tpl = null; st.proc = null; st.envId = null; st.envNew = false; rerender(); break;
+    case 'cty': st.cty = id; st.proc = null; st.sec = PROC.some(p => p.cty === id && p.sec === st.sec) ? st.sec : 'lic'; paint(); break;
     case 'sec': st.sec = id; paint(); break;
     case 'proc': st.proc = id; st.tpl = null; paint(); top(); break;
     case 'back': st.proc = null; paint(); break;
     case 'tpl': openTpl(id); paint(); top(); break;
-    case 'backtpl': st.tpl = null; if (st.caseId) { st.tab = 'cas'; st.caseId = null; } paint(); break;
+    case 'backtpl': st.tpl = null; st.envNew = false; if (st.caseId) { st.tab = 'cas'; st.caseId = null; } paint(); break;
     case 'fiche': try { E().go('fiche', +id); } catch (e) {} break;
     case 'print': printLetter(); logLetter('Imprimé'); break;
     case 'word': wordLetter(); logLetter('Téléchargé (Word)'); break;
     case 'pdf': { const b = pdfLetter(); if (b) { dl(fileBase() + '.pdf', b, 'application/pdf'); logLetter('Téléchargé (PDF)'); } break; }
-    case 'send': { const c = C(st.cid); if (!c) return; if (!c.adresse && (st.mode || TPL[st.tpl].mode) !== 'mail') return toast('Adresse absente du dossier : complétez-la avant l’envoi.', 'n'); const m = st.mode || TPL[st.tpl].mode; logLetter(m === 'lrar' ? 'Envoyé en recommandé' : m === 'mail' ? 'Envoyé par courriel à ' + (c.email || '') : 'Remis en main propre', true); toast(m === 'lrar' ? 'Courrier envoyé en recommandé avec avis de réception à ' + (c.adresse || '') + ', ' + (c.ville || '') + ' (simulation) ; copie versée au dossier.' : m === 'mail' ? 'Courrier envoyé par courriel à ' + (c.email || '') + ' (simulation).' : 'Courrier enregistré comme remis en main propre ; imprimez-le pour la décharge.'); paint(); break; }
-    case 'newcase': { if (!st.cid) { st.pendingCase = id; return toast('Choisissez d’abord le collaborateur dans le premier courrier de la procédure.', 'i'), openTpl(PROC.find(p => p.id === id).tpl[0]), paint(); } createCase(id, st.cid); break; }
+    case 'esig': { const c = C(st.cid), T = TPL[st.tpl]; if (!c) return; if (T.es === 'no') return toast(esReason(st.tpl), 'n'); st.envNew = true; st.envo = { prov: G().ds.def || 'docusign', lvl: 'aes', auth: 'sms', exp: 7, rem: 2, cc: false, subj: T.t, msg: msgOf(T, c) }; st.pad.emp = { mode: 'draw', strokes: [], typed: '' }; paint(); top(); break; }
+    case 'envcancel': st.envNew = false; paint(); break;
+    case 'envsend': {
+      const c = C(st.cid); if (!c) return; if (st.envo.prov === 'docusign' && !G().ds.on) return toast('Le connecteur DocuSign est déconnecté : reconnectez-le ou choisissez la signature intégrée.', 'n');
+      if (!c.email) return toast('Adresse e-mail absente du dossier.', 'n'); if (!sigOf('emp')) return toast('Signez d’abord pour l’employeur (dessin ou saisie).', 'n');
+      const e = await createEnv('sign'); st.mode = 'esign'; logLetter('Envoyé pour signature électronique (' + (e.prov === 'docusign' ? 'DocuSign' : 'Eunomia') + ')', true);
+      toast('Enveloppe envoyée à ' + c.email + (e.prov === 'docusign' ? ' via DocuSign' : '') + ' : le collaborateur signe depuis son espace Eunomia.');
+      st.envNew = false; st.tpl = null; st.proc = null; st.tab = 'sig'; st.envId = e.id; rerender(); break;
+    }
+    case 'send': {
+      const c = C(st.cid), T = TPL[st.tpl]; if (!c) return; const m = st.mode || T.mode;
+      if (m === 'esign') return act('esig');
+      if (!c.adresse && !ELEC.includes(m)) return toast('Adresse absente du dossier : complétez-la avant l’envoi.', 'n');
+      if (ELEC.includes(m)) { if (!c.email) return toast('Adresse e-mail absente du dossier.', 'n'); await createEnv('ack'); logLetter((m === 'lre' ? 'Envoyé en lettre recommandée électronique à ' : 'Envoyé par courriel à ') + c.email, true); toast((m === 'lre' ? 'Lettre recommandée électronique envoyée à ' : 'Courrier envoyé par e-mail à ') + c.email + ' (simulation). Le collaborateur le retrouve dans son espace pour en accuser réception.'); }
+      else if (REG.includes(m)) { logLetter('Envoyé en recommandé', true); toast('Courrier envoyé en recommandé à ' + (c.adresse || '') + ', ' + (c.ville || '') + ' (simulation) ; copie versée au dossier.'); }
+      else { logLetter('Remis en main propre', true); toast('Courrier enregistré comme remis en main propre : imprimez-le pour la décharge.'); }
+      paint(); break;
+    }
+    case 'newcase': { if (!st.cid || ctyOf(C(st.cid)) !== PROC.find(p => p.id === id).cty) { st.pendingCase = id; toast('Choisissez d’abord le collaborateur dans le premier courrier de la procédure.', 'i'); openTpl(PROC.find(p => p.id === id).tpl[0]); paint(); return; } createCase(id, st.cid); break; }
     case 'stepok': { const [cid, i] = id.split(':'), x = G().cases.find(z => z.id === cid); if (!x) return; x.done = x.done || []; const k = x.done.indexOf(+i); if (k >= 0) x.done.splice(k, 1); else x.done.push(+i); save(); paint(); break; }
     case 'casetpl': { const [cid, k] = id.split(':'), x = G().cases.find(z => z.id === cid); if (!x) return; st.caseId = cid; st.tab = 'adm'; st.proc = x.proc; openTpl(k, x.cid); rerender(); break; }
     case 'caseclose': { const x = G().cases.find(z => z.id === id); if (!x) return; x.st = 'Clôturée'; audit('Procédure clôturée : ' + PROC.find(p => p.id === x.proc).t + ' (' + nm(C(x.cid)) + ')'); save(); paint(); break; }
+    case 'envf': st.envF = id; paint(); break;
+    case 'envview': st.envId = id; st.voidArm = null; paint(); top(); break;
+    case 'envback': st.envId = null; paint(); break;
+    case 'envsim': openSign(id, true); break;
+    case 'envrem': { const e = G().env.find(x => x.id === id); if (!e) return; const s = e.signers.find(x => !['Signé', 'Reçu'].includes(x.st)); evt(e, 'Relance envoyée à ' + (s ? s.name + ' (' + s.email + ')' : '')); save(); toast('Relance envoyée' + (s ? ' à ' + s.email : '') + '.'); paint(); break; }
+    case 'envvoid': { const e = G().env.find(x => x.id === id); if (!e) return; if (st.voidArm !== id) { st.voidArm = id; toast('Cliquez à nouveau pour confirmer l’annulation.', 'i'); paint(); return; } st.voidArm = null; e.st = 'Annulée'; evt(e, 'Enveloppe annulée par ' + nm(me()) + (e.prov === 'docusign' ? ' (statut « voided »)' : '')); save(); toast('Enveloppe annulée.'); paint(); break; }
+    case 'envpdf': { const e = G().env.find(x => x.id === id); if (e) envPdf(e); break; }
+    case 'dson': { const ds = G().ds; ds.on = !ds.on; ds.last = new Date().toISOString(); audit('Connecteur DocuSign ' + (ds.on ? 'connecté' : 'déconnecté')); save(); paint(); break; }
+    case 'dstest': { const ds = G().ds; if (!ds.on) return toast('Connecteur déconnecté.', 'n'); ds.last = new Date().toISOString(); save(); toast('Connexion DocuSign réussie : jeton OAuth valide, compte ' + ds.acct.slice(0, 8) + '… (simulation).'); paint(); break; }
+    case 'dssync': { const ds = G().ds; if (!ds.on) return toast('Connecteur déconnecté.', 'n'); let n = 0; G().env.forEach(e => { if (ENVST(e) === 'Expirée' && e.st !== 'Expirée') { e.st = 'Expirée'; evt(e, 'Enveloppe expirée (statut synchronisé)'); n++; } }); ds.last = new Date().toISOString(); save(); toast('Statuts synchronisés avec DocuSign : ' + G().env.length + ' enveloppe(s), ' + n + ' mise(s) à jour.'); paint(); break; }
   }
 }
 function createCase(pid, cid) { const x = { id: uid('k'), proc: pid, cid: +cid, at: new Date().toISOString(), by: nm(me()), st: 'En cours', done: [], letters: [] }; G().cases.push(x); audit('Procédure ouverte : ' + PROC.find(p => p.id === pid).t + ' (' + nm(C(cid)) + ')'); save(); toast('Dossier de procédure ouvert : suivez-le dans « Procédures en cours ».'); st.caseId = x.id; return x; }
@@ -318,35 +701,54 @@ function field(el) {
   if (k === 'q') { st.q = v; const pos = el.selectionStart; paint(); const n = document.querySelector('#gp-host [data-gpf="q"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } return; }
   if (k === 'cid') { st.cid = v ? +v : null; const c = C(st.cid); st.d = c ? Object.assign(defaults(c, st.tpl), { faits: st.d.faits || '' }) : {}; paint(); return; }
   if (k === 'mode') { st.mode = v; paint(); return; }
+  if (k === 'dsdef') { G().ds.def = v; save(); return; }
+  if (k.startsWith('eo:')) { const kk = k.slice(3); st.envo[kk] = el.type === 'number' ? +v : v; if (el.tagName === 'SELECT' || el.type === 'checkbox') paint(); return; }
   if (k.startsWith('d:')) { st.d[k.slice(2)] = v; const prev = document.querySelector('#gp-host .gp-prev'), c = C(st.cid); if ((el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text')) && prev && c) { prev.innerHTML = letterHTML(st.tpl, c, st.d, st.mode); return; } paint(); }
 }
-document.addEventListener('click', e => { const t = e.target.closest('[data-gp]'); if (!t || !t.closest('#gp-host, .gp-tabs')) return; e.preventDefault(); try { act(t.getAttribute('data-gp'), t.getAttribute('data-id') || ''); } catch (err) { console.error('[GP]', err); toast('Une erreur est survenue.', 'n'); } });
-document.addEventListener('input', e => { const t = e.target.closest && e.target.closest('[data-gpf]'); if (t && t.closest('#gp-host') && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && ['text', 'search'].includes(t.type)))) field(t); });
-document.addEventListener('change', e => { const t = e.target.closest && e.target.closest('[data-gpf]'); if (t && t.closest('#gp-host') && (t.tagName === 'SELECT' || ['checkbox', 'date', 'time', 'number'].includes(t.type))) field(t); });
+document.addEventListener('click', e => { const t = e.target.closest('[data-gp]'); if (!t || !t.closest('#gp-host, .gp-tabs')) return; e.preventDefault(); Promise.resolve(act(t.getAttribute('data-gp'), t.getAttribute('data-id') || '')).catch(err => { console.error('[GP]', err); toast('Une erreur est survenue.', 'n'); }); });
+document.addEventListener('click', e => { const t = e.target.closest('[data-gpm]'); if (!t) return; e.preventDefault(); try { mact(t.getAttribute('data-gpm'), t.getAttribute('data-id') || ''); } catch (err) { console.error('[GP]', err); } });
+document.addEventListener('click', e => { const t = e.target.closest('[data-gpp]'); if (!t) return; e.preventDefault(); const [a, k, v] = t.getAttribute('data-gpp').split(':'), P = st.pad[k] = st.pad[k] || { mode: 'draw', strokes: [], typed: '' }; if (a === 'mode') P.mode = v; else { P.strokes = []; P.typed = ''; } t.closest('#gp-modal') ? paintModal() : paint(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && mst.eid) { mst.eid = null; paintModal(); rerender(); } });
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.closest) return;
+  if (t.matches('[data-padt]')) { const k = t.getAttribute('data-padt'), P = st.pad[k] = st.pad[k] || { mode: 'type', strokes: [], typed: '' }; P.typed = t.value; const v = t.parentNode.querySelector('[data-padv]'); if (v) v.textContent = t.value; return; }
+  if (t.matches('[data-gpm-f]')) { const k = t.getAttribute('data-gpm-f'); mst[k] = t.type === 'checkbox' ? t.checked : t.value; return; }
+  const f = t.closest('[data-gpf]'); if (f && f.closest('#gp-host') && (f.tagName === 'TEXTAREA' || (f.tagName === 'INPUT' && ['text', 'search'].includes(f.type)))) field(f);
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || !t.closest) return;
+  if (t.matches('[data-gpm-f]')) { mst[t.getAttribute('data-gpm-f')] = t.type === 'checkbox' ? t.checked : t.value; return; }
+  const f = t.closest('[data-gpf]'); if (f && f.closest('#gp-host') && (f.tagName === 'SELECT' || ['checkbox', 'date', 'time', 'number'].includes(f.type))) field(f);
+});
 
 /* ---------------- greffe sur l'écran « Collaborateurs » ---------------- */
-function paint() { const h = document.getElementById('gp-host'); if (!h) return; h.innerHTML = `<div class="gp">${st.tab === 'adm' ? admV() : casV()}</div>`; }
+function paint() { const h = document.getElementById('gp-host'); if (!h) return; h.innerHTML = `<div class="gp">${st.tab === 'adm' ? admV() : st.tab === 'sig' ? sigV() : casV()}</div>`; bindPads(h); try { window.__EUN_BACK && window.__EUN_BACK.note(); } catch (e) {} }
 function rename() { try { const N = E().NAV, n = N.find(x => x[0] === 'collabs'); if (n && n[1] !== 'Gestion du personnel') n[1] = 'Gestion du personnel'; } catch (e) {} }
 function onRender() {
   try {
     if (!E() || !S() || !S().user) return; rename();
-    if (S().view !== 'collabs') return;
     const main = document.querySelector('main.content') || document.querySelector('main'); if (!main) return;
-    ensureCss(); ensure();
+    ensure(); inbox(main);
+    if (S().view !== 'collabs') return;
+    ensureCss();
     if (!isRH() && st.tab !== 'dos') st.tab = 'dos';
-    let tabs = main.querySelector('.gp-tabs'); if (tabs) tabs.remove();
-    main.insertAdjacentHTML('afterbegin', `<div class="gp-head"><div class="gp-ey">Personnel</div><div class="gp-h1">Gestion du personnel</div>${headTabs()}</div>`);
-    const head = main.querySelector('.gp-head'); const old = main.querySelectorAll('.gp-head'); if (old.length > 1) old.forEach((x, i) => { if (i) x.remove(); });
+    main.querySelectorAll('.gp-head').forEach(x => x.remove());
+    const ib = main.querySelector('#gp-inbox');
+    (ib ? ib : main).insertAdjacentHTML(ib ? 'afterend' : 'afterbegin', `<div class="gp-head"><div class="gp-ey">Personnel</div><div class="gp-h1">Gestion du personnel</div>${headTabs()}</div>`);
+    const head = main.querySelector('.gp-head');
     let host = main.querySelector('#gp-host');
-    if (st.tab === 'dos') { if (host) host.remove(); [...main.children].forEach(n => { if (n !== head) n.style.display = ''; }); return; }
-    [...main.children].forEach(n => { if (n !== head && n.id !== 'gp-host') n.style.display = 'none'; });
+    if (st.tab === 'dos') { if (host) host.remove(); [...main.children].forEach(n => { n.style.display = ''; }); return; }
+    [...main.children].forEach(n => { if (n !== head && n.id !== 'gp-host' && n.id !== 'gp-inbox') n.style.display = 'none'; });
     if (!host) { host = document.createElement('div'); host.id = 'gp-host'; head.after(host); }
     paint();
   } catch (err) { console.error('[GP]', err); }
 }
 window.addEventListener('eun:render', onRender);
 if (window.__EUN) setTimeout(onRender, 0);
-window.__GP_API = { PROC, TPL, addJO, preavis, indLegale, open: (tab, proc) => { st.tab = tab || 'adm'; st.proc = proc || null; try { E().go('collabs'); } catch (e) {} } };
+window.__GP_API = { PROC, TPL, CTYS, addJO, preavis, indLegale, noticeX, openSign,
+  open: (tab, proc) => { st.tab = tab || 'adm'; st.proc = proc || null; try { E().go('collabs'); } catch (e) {} },
+  state: () => S() && S().view === 'collabs' ? JSON.stringify([st.tab, st.cty, st.sec, st.proc, st.tpl, st.envId, st.envNew]) : '',
+  restore: j => { try { const a = JSON.parse(j); [st.tab, st.cty, st.sec, st.proc, st.tpl, st.envId, st.envNew] = a; if (st.tpl && TPL[st.tpl]) { const c = C(st.cid); if (!c || ctyOf(c) !== TPL[st.tpl].cty) { st.cid = null; st.d = {}; } } else st.tpl = null; } catch (e) {} } };
 
 function ensureCss() {
   if (document.getElementById('gp-css')) return;
@@ -373,11 +775,43 @@ function ensureCss() {
 #gp-host .gp-dos{background:#F5F8FD;border-radius:9px;padding:9px 11px;display:flex;flex-direction:column;gap:3px}#gp-host .gp-dos small{font-size:12px;color:var(--mut);line-height:1.45}
 #gp-host .gp-warn{background:#FDECEC;border:1px solid #F2B8B8;color:#8F1D15;border-radius:9px;padding:8px 11px;font-size:12.5px;line-height:1.5}
 #gp-host .gp-prev{background:#E9EDF2;border-radius:12px;padding:18px;min-width:0;overflow:auto}#gp-host .gp-prev .gp-letter{box-shadow:0 8px 24px rgba(16,42,67,.12)}#gp-host .gp-empty{background:#fff;border-radius:8px;padding:80px 20px;text-align:center;color:var(--mut)}
-${LCSS.replace(/\.gp-/g, '#gp-host .gp-').replace(/@media print\{[^}]*\}[^}]*\}/, '')}
+${LCSS.split('@media print')[0].replace(/\.gp-/g, '#gp-host .gp-')}
 #gp-host .gp-case .gp-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}#gp-host .gp-case .gp-ch>div{display:flex;flex-direction:column}#gp-host .gp-case small{font-size:12px;color:var(--mut)}
 #gp-host .gp-trk{list-style:none;margin:12px 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px}#gp-host .gp-trk li{display:flex;align-items:center;gap:6px;font-size:12.5px}#gp-host .gp-trk button{width:26px;height:26px;border-radius:50%;border:2px solid var(--ln);background:#fff;font:700 11.5px inherit;font-family:inherit;cursor:pointer;color:var(--mut)}#gp-host .gp-trk li.ok button{background:#15803D;border-color:#15803D;color:#fff}
 #gp-host .gp-lts{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#14532D;background:#F0FAF3;border-radius:8px;padding:8px 10px;margin-bottom:8px}#gp-host .gp-ca{display:flex;flex-wrap:wrap;gap:6px}
 @media (max-width:1100px){#gp-host .gp-pg,#gp-host .gp-ed{grid-template-columns:1fr}#gp-host .gp-form{position:static;max-height:none}#gp-host .gp-letter{padding:28px 24px}}
+#gp-host .gp-form>*{min-width:0}#gp-host .gp-form input:not([type=checkbox]),#gp-host .gp-form select,#gp-host .gp-form textarea{width:100%;min-width:0}
+#gp-host .gp-cty{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}#gp-host .gp-cty button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--ln);background:#fff;border-radius:11px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}#gp-host .gp-cty button.on{border-color:var(--a);box-shadow:0 0 0 2px #D6E4F8;background:#F5F9FF}#gp-host .gp-cty button>b{flex:none;min-width:44px;height:30px;padding:0 6px;border-radius:7px;background:#102A43;color:#fff;display:grid;place-items:center;font-size:12px;letter-spacing:.03em}#gp-host .gp-cty span{display:flex;flex-direction:column;font-weight:700;font-size:13.5px}#gp-host .gp-cty small{font-weight:500;font-size:11.5px;color:var(--mut)}
+#gp-host .gp-law{background:#FBFCFE;border:1px dashed #C9D6E8;border-radius:10px;padding:10px 14px;font-size:12.5px;color:#33475B;line-height:1.5;display:flex;flex-direction:column;gap:3px}#gp-host .gp-law.sm{font-size:11.5px;padding:8px 10px}
+#gp-host .gp-cc{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:5px;background:#102A43;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.03em;margin-right:6px;vertical-align:middle}#gp-host .gp-ct{display:flex;align-items:center;gap:4px;flex-wrap:wrap}#gp-host .gp-hand{color:#B45309}
+#gp-host .gp-btn.danger,.gp-btn.danger{background:#B42318;border-color:#B42318;color:#fff}#gp-host .gp-btn[disabled]{opacity:.65;cursor:not-allowed}
+#gp-host .gp-b.n{background:#FDECEC;color:#B42318}
+#gp-host .gp-ds,#gp-host .gp-dsh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#gp-host .gp-ds{background:#F5F8FD;border-radius:9px;padding:9px 11px}#gp-host .gp-ds>div,#gp-host .gp-dsh>div{display:flex;flex-direction:column}#gp-host .gp-ds small,#gp-host .gp-dsh small{font-size:12px;color:var(--mut)}
+.gp-dsl{flex:none;width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#1F3A8A,#4C2A85);color:#fff;display:grid;place-items:center;font:800 12.5px/1 system-ui,sans-serif;letter-spacing:.02em}
+#gp-host .gp-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#B42318;margin-right:5px}#gp-host .gp-dot.on{background:#15803D}#gp-host .gp-dl2{margin-top:12px}#gp-host .gp-dl2 select{border:1px solid var(--ln);border-radius:7px;height:30px;font:inherit;font-size:12.5px}
+#gp-host .gp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}#gp-host .gp-kpis>div{background:#fff;border:1px solid var(--ln);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}#gp-host .gp-kpis small{font-size:12px;color:var(--mut)}#gp-host .gp-kpis b{font-size:22px}
+#gp-host .gp-tw{overflow-x:auto;padding:6px 8px}#gp-host .gp-tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:760px}#gp-host .gp-tbl th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);padding:10px 8px;border-bottom:1px solid var(--ln)}#gp-host .gp-tbl td{padding:10px 8px;border-bottom:1px solid #EEF2F7;vertical-align:middle}#gp-host .gp-tbl td small{display:block;color:var(--mut);font-size:11.5px}
+#gp-host .gp-mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;word-break:break-all}
+#gp-host .gp-sgl,#gp-host .gp-aud{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}#gp-host .gp-sgl li{display:flex;gap:10px;align-items:center}#gp-host .gp-sgl li>span{flex:none;width:24px;height:24px;border-radius:50%;background:#EEF4FD;color:var(--a);display:grid;place-items:center;font-weight:700;font-size:12px}#gp-host .gp-sgl li>div{flex:1;display:flex;flex-direction:column;min-width:0}#gp-host .gp-sgl small{font-size:11.5px;color:var(--mut)}
+#gp-host .gp-aud{max-height:340px;overflow:auto}#gp-host .gp-aud li{display:grid;grid-template-columns:118px 1fr;gap:2px 10px;font-size:12.5px;border-left:2px solid var(--ln);padding-left:10px}#gp-host .gp-aud li small{grid-column:2;color:var(--mut);font-size:11px}
+#gp-host .gp-signers ol{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}#gp-host .gp-signers li{display:flex;gap:9px;align-items:center;font-size:13px}#gp-host .gp-signers li>span{flex:none;width:22px;height:22px;border-radius:50%;background:var(--a);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}#gp-host .gp-signers small{display:block;color:var(--mut);font-size:11.5px}
+.gp-lab{display:block;font-size:12.5px;font-weight:600;margin:4px 0 6px}#gp-host .gp-row,.gp-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.gp-pad{border:1px solid #D8E3F0;border-radius:10px;padding:8px;background:#FBFCFE}.gp-padt{display:flex;gap:6px;margin-bottom:6px}.gp-padt button{border:1px solid #D8E3F0;background:#fff;border-radius:7px;padding:4px 10px;font:600 12px system-ui,sans-serif;cursor:pointer;color:#33475B}.gp-padt button.on{background:#EEF4FD;color:#1F63C6;border-color:#9DBCE8}.gp-padt .gp-sp{flex:1}
+.gp-pad canvas{display:block;width:100%;aspect-ratio:600/220;background:#fff;border:1px dashed #9DB2CC;border-radius:8px;touch-action:none;cursor:crosshair}.gp-pad small{display:block;font-size:11px;color:#52667F;margin-top:4px}.gp-pad input{width:100%;height:36px;border:1px solid #D8E3F0;border-radius:8px;padding:0 9px;font:inherit;font-size:13px}.gp-pad .gp-tsig{font-family:'Segoe Script','Brush Script MT','Lucida Handwriting',cursive;font-size:26px;color:#1B2A6B;margin-top:6px;min-height:36px}
+.gp-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 15px;border-radius:9px;border:1px solid #1F63C6;background:#1F63C6;color:#fff;font:600 13px system-ui,-apple-system,'Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}.gp-btn.ghost{background:#fff;color:#1F63C6;border-color:#D8E3F0}.gp-btn.sm{min-height:30px;padding:0 10px;font-size:12px}
+.gp-warn{background:#FDECEC;border:1px solid #F2B8B8;color:#8F1D15;border-radius:9px;padding:8px 11px;font-size:12.5px;line-height:1.5}.gp-mut{color:#52667F;font-size:12.5px;margin:0 0 8px;line-height:1.5}
+.gp-inb{background:linear-gradient(180deg,#F3F7FF,#fff);border:1px solid #BFD3F2;border-radius:14px;padding:14px 16px;margin:0 0 16px;display:flex;flex-direction:column;gap:10px;color:#102A43}.gp-inbh{display:flex;gap:12px;align-items:center}.gp-inbh>div,.gp-inbr>div{display:flex;flex-direction:column}.gp-inb small{font-size:12px;color:#52667F}.gp-inbr{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff;border:1px solid #DDE7F4;border-radius:10px;padding:10px 12px;flex-wrap:wrap}.gp-inbr b{font-size:14px}
+body.gp-lock{overflow:hidden}
+#gp-modal{position:fixed;inset:0;z-index:9000;background:rgba(10,24,44,.55);display:flex;align-items:center;justify-content:center;padding:16px;color:#102A43}
+#gp-modal .gp-mb{background:#fff;border-radius:16px;width:min(1180px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.3)}
+#gp-modal header{display:flex;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid #E1EAF6}#gp-modal header>div{flex:1;display:flex;flex-direction:column;min-width:0}#gp-modal header small{font-size:12px;color:#52667F}.gp-x{border:0;background:#EEF2F6;width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;cursor:pointer;color:#33475B}
+#gp-modal .gp-sim{background:#FEF3E2;color:#8A4B00;font-size:12.5px;padding:7px 18px}#gp-modal .gp-msg{background:#F5F8FD;font-size:13px;padding:10px 18px;color:#33475B;border-bottom:1px solid #E1EAF6}
+#gp-modal .gp-mc{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:0;flex:1}#gp-modal .gp-mdoc{background:#E9EDF2;overflow:auto;padding:18px;min-height:0}#gp-modal .gp-mdoc .gp-letter{box-shadow:0 8px 24px rgba(16,42,67,.12)}
+#gp-modal .gp-mact{padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:10px;border-left:1px solid #E1EAF6}#gp-modal h4{margin:0;font-size:16px}#gp-modal label.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4}#gp-modal label.ck input{margin-top:2px;width:17px;height:17px;flex:none}
+#gp-modal .gp-otp{background:#F5F8FD;border-radius:9px;padding:9px 11px;font-size:12.5px;display:flex;flex-direction:column;gap:6px}#gp-modal .gp-otp>div{display:flex;gap:6px}#gp-modal .gp-otp input{flex:1;height:34px;border:1px solid #D8E3F0;border-radius:8px;padding:0 9px;font:inherit;letter-spacing:.2em;min-width:0}
+#gp-modal .gp-fl{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}#gp-modal textarea{border:1px solid #D8E3F0;border-radius:8px;padding:8px;font:inherit;font-size:13px}#gp-modal .gp-okb{background:#E7F6EC;color:#14532D;border-radius:10px;padding:12px 14px;font-weight:700}
+@media (max-width:900px){#gp-modal{padding:0}#gp-modal .gp-mb{border-radius:0;max-height:100dvh;height:100dvh}#gp-modal .gp-mc{grid-template-columns:1fr;overflow:auto}#gp-modal .gp-mdoc{overflow:visible}#gp-modal .gp-mact{border-left:0;border-top:1px solid #E1EAF6;overflow:visible}#gp-modal .gp-letter{padding:24px 20px;font-size:11.5pt}}
+${LCSS.split('@media print')[0].replace(/\.gp-/g, '#gp-modal .gp-')}
 `; document.head.appendChild(s);
 }
 })();

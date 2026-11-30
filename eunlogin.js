@@ -98,7 +98,25 @@ function menu() {
     const help = secs.find(n => HELP_SEC.test(secName(n))); if (help && help.isConnected && nav.lastElementChild !== help) nav.appendChild(help);
   });
 }
-window.addEventListener('eun:render', () => { guard(); menu(); try { document.body.classList.toggle('eun-nosw', !!auth() && !isRHAuth()); } catch (e) {} });
+/* espace collaborateur : pas d'accès aux autres collaborateurs, menu réduit à ce qui le concerne */
+const flag = (k, v) => { const d = document.documentElement.dataset; if (v) d[k] = '1'; else delete d[k]; };
+const C_HIDE = ['wf', 'orga', 'annuaire', 'world', 'collabs', 'demandes'];
+const isColl = () => { try { const u = E().S.user; return !!(u && u.profil_acces === 'COLLABORATEUR' && !E().S.cmode); } catch (e) { return false; } };
+const oldHire = () => { try { const u = E().S.user; return !u.date_embauche || (Date.now() - new Date(u.date_embauche + 'T12:00:00')) / 864e5 > 365; } catch (e) { return true; } };
+function collab() {
+  const S = E() && E().S; if (!S || !S.uid) { flag('eunColr', false); flag('eunNoonb', false); return; }
+  const on = isColl(), noOnb = on && oldHire();
+  let ch = false; try { E().NAV.forEach(n => { if (!n.__r) n.__r = n[2]; const hide = C_HIDE.includes(n[0]) || (n[0] === 'onb' && noOnb), r = on && hide ? n.__r.replace('C', '') : n.__r; if (n[2] !== r) { n[2] = r; ch = true; } }); } catch (e) {}
+  flag('eunColr', on); flag('eunNoonb', noOnb);
+  if (ch && !fixing) { fixing = true; E().render(); fixing = false; }
+  if (!on || fixing) return;
+  const v = S.view, other = (v === 'fiche' || v === 'fiche0') && S.id != null && S.id != S.user.id;
+  if (C_HIDE.includes(v) || (v === 'onb' && noOnb) || other) { fixing = true; if (other) { S.view = 'fiche'; S.id = S.user.id; } else { S.view = 'accueil'; S.id = null; } E().render(); fixing = false; }
+}
+document.addEventListener('click', e => { if (!isColl()) return; const b = e.target.closest('[data-a="fiche"],[data-a="nav"][data-v="fiche"]'); if (!b) return; const id = b.getAttribute('data-v') === 'fiche' ? b.getAttribute('data-id') : b.getAttribute('data-v'); if (id && id != E().S.user.id) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+const onR = () => { css(); guard(); menu(); collab(); try { flag('eunNosw', !!auth() && !isRHAuth()); } catch (e) {} };
+window.addEventListener('eun:render', onR);
+setTimeout(() => { try { if (window.__EUN) onR(); } catch (e) {} }, 0);
 
 /* formulaire « Connexion avec email et mot de passe » de l'application */
 window.addEventListener('submit', e => {
@@ -133,7 +151,7 @@ if (document.readyState !== 'loading') setTimeout(tidy, 0); else document.addEve
 function css() {
   if (document.getElementById('eun-lg-css')) return;
   const s = document.createElement('style'); s.id = 'eun-lg-css'; s.textContent = `
-body.eun-nosw .pers,body.eun-nosw .rolep{display:none!important}
+html[data-eun-nosw] .pers,html[data-eun-nosw] .rolep{display:none!important}html[data-eun-colr] #gsearch,html[data-eun-colr] .sbox,html[data-eun-colr] #gresults,html[data-eun-colr] [data-a="nav"][data-v="orga"],html[data-eun-colr] [data-a="nav"][data-v="annuaire"],html[data-eun-colr] [data-a="nav"][data-v="world"],html[data-eun-colr] [data-a="nav"][data-v="wf"],html[data-eun-colr] [data-a="nav"][data-v="collabs"],html[data-eun-colr][data-eun-noonb] [data-a="nav"][data-v="onb"]{display:none!important}
 .login .eun-cred{display:block;margin-top:4px;font-size:11.5px;line-height:1.45;color:#1F3A5F;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#F1F5FB;border-radius:6px;padding:3px 7px;width:max-content;max-width:100%}.login .eun-cred i{font-style:normal;font-family:inherit;color:#52667F;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;margin-right:3px}
 #eun-lg{position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
 #eun-lg .eun-lg-b{background:#fff;border-radius:16px;width:min(420px,100%);padding:24px;box-shadow:0 24px 60px rgba(15,23,42,.3);color:#102A43}
