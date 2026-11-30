@@ -156,19 +156,20 @@ function pptx(slides, meta = {}) {
 }
 
 /* ---------- PDF ---------- */
-function pdf(slides) {
+function pdf(slides, opt) {
+  const PW = (opt && opt.w) || W, PH = (opt && opt.h) || H;
   const idx = {}; slides.forEach((s, i) => { if (s.id) idx[s.id] = i; });
   const objs = [], add = s => { objs.push(s); return objs.length; };
   const alphas = {}, grads = []; let gi = 0;
   const f2 = v => (Math.round(v * 100) / 100).toString();
-  const Y = y => H - y;
+  const Y = y => PH - y;
   const esc = s => { let o = ''; for (const ch of norm(s)) { const k = code(ch); if (k === 40 || k === 41 || k === 92) o += '\\' + ch; else if (k < 128) o += ch; else o += '\\' + k.toString(8).padStart(3, '0'); } return o; };
   const pathOps = d => d.map(c => c[0] === 'M' ? `${f2(c[1])} ${f2(Y(c[2]))} m` : c[0] === 'L' ? `${f2(c[1])} ${f2(Y(c[2]))} l` : c[0] === 'C' ? `${f2(c[1])} ${f2(Y(c[2]))} ${f2(c[3])} ${f2(Y(c[4]))} ${f2(c[5])} ${f2(Y(c[6]))} c` : 'h').join('\n');
   const gs = a => { const k = 'A' + Math.round(a * 100); alphas[k] = a; return `/${k} gs`; };
   const pages = [];
   slides.forEach((sl, si) => {
     const ops = [], annots = [];
-    if (sl.bg) { const [r, g, b] = rgb(sl.bg); ops.push(`${f2(r)} ${f2(g)} ${f2(b)} rg 0 0 ${W} ${H} re f`); }
+    if (sl.bg) { const [r, g, b] = rgb(sl.bg); ops.push(`${f2(r)} ${f2(g)} ${f2(b)} rg 0 0 ${PW} ${PH} re f`); }
     const addLink = (e, bx) => { if (e.link == null) return; const ti = typeof e.link === 'number' ? e.link : idx[e.link]; const rect = `[${f2(bx.x)} ${f2(Y(bx.y + bx.h))} ${f2(bx.x + bx.w)} ${f2(Y(bx.y))}]`; if (typeof e.link === 'string' && /^https?:/.test(e.link)) annots.push({ rect, uri: e.link }); else if (ti != null && ti !== si) annots.push({ rect, dest: ti }); };
     sl.els.forEach(e => {
       if (!e || e.scr) return;
@@ -207,7 +208,7 @@ function pdf(slides) {
   const firstPage = objs.length + 1; // réservation : chaque page = 2 objets (contenu, page) + annotations
   const plan = []; let nid = firstPage; pages.forEach(p => { const c = nid++, pg = nid++; const an = p.annots.map(() => nid++); plan.push({ c, pg, an }); });
   plan.forEach((pl, i) => pageIds[i] = pl.pg);
-  pages.forEach((p, i) => { const pl = plan[i]; const data = p.ops; objs[pl.c - 1] = `<< /Length ${enc.encode(data).length} >>\nstream\n${data}\nendstream`; objs[pl.pg - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources ${res} 0 R /Contents ${pl.c} 0 R${pl.an.length ? ` /Annots [${pl.an.map(a => a + ' 0 R').join(' ')}]` : ''} >>`; p.annots.forEach((a, j) => { objs[pl.an[j] - 1] = a.uri ? `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /A << /S /URI /URI (${a.uri}) >> >>` : `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /Dest [PAGE${a.dest} /Fit] >>`; }); });
+  pages.forEach((p, i) => { const pl = plan[i]; const data = p.ops; objs[pl.c - 1] = `<< /Length ${enc.encode(data).length} >>\nstream\n${data}\nendstream`; objs[pl.pg - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources ${res} 0 R /Contents ${pl.c} 0 R${pl.an.length ? ` /Annots [${pl.an.map(a => a + ' 0 R').join(' ')}]` : ''} >>`; p.annots.forEach((a, j) => { objs[pl.an[j] - 1] = a.uri ? `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /A << /S /URI /URI (${a.uri}) >> >>` : `<< /Type /Annot /Subtype /Link /Rect ${a.rect} /Border [0 0 0] /Dest [PAGE${a.dest} /Fit] >>`; }); });
   for (let i = 0; i < objs.length; i++) if (objs[i] === undefined) objs[i] = 'null';
   objs[1] = `<< /Type /Pages /Kids [${pageIds.map(x => x + ' 0 R').join(' ')}] /Count ${pageIds.length} >>`;
   for (let i = 0; i < objs.length; i++) objs[i] = objs[i].replace(/PAGE(\d+)/g, (m, k) => pageIds[+k] + ' 0 R');

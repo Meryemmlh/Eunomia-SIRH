@@ -29,7 +29,7 @@ const meLogin = () => { const u = user(); return u ? 'd' + String(640000 + (+u.i
 /* ---------------- référentiels ---------------- */
 const PROJECTS = ['Eunomia_Core_2027', 'Recrutement_International', 'Flux_Paie_Europe', 'Organisation_Postes'];
 const TYPES = { fct: L3('Nouvelle fonctionnalité', 'New feature', 'Neue Funktion'), pays: L3('Spécificité pays', 'Country specific', 'Länderspezifisch'), br: L3('Business rule', 'Business rule', 'Business Rule'), wf: L3('Workflow et paramétrage', 'Workflow & configuration', 'Workflow & Konfiguration') };
-const TYPE_C = { fct: '#6366F1', pays: '#0EA5E9', br: '#0E7C86', wf: '#D97706' };
+const TYPE_C = { fct: '#5B5FC7', pays: '#0A6ED1', br: '#1B7F79', wf: '#B44F00' };
 const STATUS = ['Demandée', 'En chiffrage', 'Devis à valider', 'En paramétrage', 'En recette', 'En production', 'En attente', 'Refusée'];
 const ST_EN = { 'Demandée': 'Requested', 'En chiffrage': 'Estimating', 'Devis à valider': 'Quote to approve', 'En paramétrage': 'Configuring', 'En recette': 'In UAT', 'En production': 'Live', 'En attente': 'On hold', 'Refusée': 'Declined' };
 const ST_DE = { 'Demandée': 'Angefragt', 'En chiffrage': 'In Schätzung', 'Devis à valider': 'Angebot prüfen', 'En paramétrage': 'In Konfiguration', 'En recette': 'In Abnahme', 'En production': 'Live', 'En attente': 'Pausiert', 'Refusée': 'Abgelehnt' };
@@ -58,6 +58,7 @@ function store() {
   const d = DB();
   if (!d.alm || !Array.isArray(d.alm.items)) d.alm = seed();
   migrate(d.alm);
+  if (!d.alm.np) { d.alm.np = 1; const t0 = new Date(); (d.alm.items || []).forEach((it, i) => { if (it.nextPoint == null) { if (CLOSED(it.status)) it.nextPoint = ''; else { const x = new Date(t0); x.setDate(x.getDate() + 2 + (i * 3) % 12); while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate() + 1); it.nextPoint = iso(x); } } }); }
   return d.alm;
 }
 function seed() {
@@ -108,7 +109,7 @@ function seed() {
 /* ---------------- état ---------------- */
 
 /* ---------------- état ---------------- */
-const st = { view: 'list', open: false, nav: 'home', sel: null, tab: 'conv', flt: {}, sort: { k: 'last', d: -1 }, mine: false, closed: false, draft: '', modal: null, nf: {}, testSet: '', q: '', fc: '', fd: '', fp: '', tco: 'FR', tenv: '2 - Test', covT: '', covE: '', chat: (() => { try { return localStorage.getItem('eun_alm_chat') !== '0'; } catch (e) { return true; } })() };
+const st = { hc: (() => { try { return localStorage.getItem('eun_alm_hc') === '1'; } catch (e) { return false; } })(), view: 'list', open: false, nav: 'home', sel: null, tab: 'conv', flt: {}, sort: { k: 'last', d: -1 }, mine: false, closed: false, draft: '', modal: null, nf: {}, testSet: '', q: '', fc: '', fd: '', fp: '', tco: 'FR', tenv: '2 - Test', covT: '', covE: '', chat: (() => { try { return localStorage.getItem('eun_alm_chat2') === '1'; } catch (e) { return true; } })() };
 /* ---------------- pays et matrice de déploiement ---------------- */
 const COUNTRIES = [['FR', L3('France', 'France', 'Frankreich')], ['DE', L3('Allemagne', 'Germany', 'Deutschland')], ['ES', L3('Espagne', 'Spain', 'Spanien')], ['IT', L3('Italie', 'Italy', 'Italien')], ['GB', L3('Royaume-Uni', 'United Kingdom', 'Vereinigtes Königreich')], ['US', L3('États-Unis', 'United States', 'USA')], ['MA', L3('Maroc', 'Morocco', 'Marokko')]];
 const coL = k => (COUNTRIES.find(c => c[0] === k) || [k, k])[1];
@@ -139,7 +140,7 @@ function covH() {
   const env = st.covE || '';
   const head = `<div class="cs-bar" style="padding:0 0 12px;border:0">${[['', L3('Toutes les demandes', 'All requests', 'Alle Anfragen')]].concat(Object.entries(TYPES)).map(([k, l]) => `<button type="button" class="chip${(st.covT || '') === k ? ' on' : ''}" data-al="covt" data-id="${k}">${esc(l)}</button>`).join('')}<span class="chip"><select data-al-cove aria-label="${esc(L3('Environnement', 'Environment', 'Umgebung'))}"><option value="">${esc(L3('Tous les environnements', 'All environments', 'Alle Umgebungen'))}</option>${ENVS.map(e => `<option value="${esc(e)}"${env === e ? ' selected' : ''}>${esc(envS(e))}</option>`).join('')}</select></span><button type="button" class="chip${st.closed ? ' on' : ''}" data-al="chipclosed">${esc(L3('Inclure les clos', 'Include closed', 'Geschlossene'))}</button></div>`;
   const E2 = env ? [env] : ENVS;
-  const heat = COUNTRIES.map(([co, l]) => { const cells = E2.map(e => { const I = L.filter(it => (it.countries || []).includes(co) && dget(it, co, e) !== 'N/A'), ok = I.filter(it => dget(it, co, e) === 'OK').length, ko = I.filter(it => dget(it, co, e) === 'KO').length, p = I.length ? ok / I.length : null; return `<td><span class="hm" style="background:${p == null ? '#F8FAFC' : `rgba(14,124,134,${.12 + p * .78})`};color:${p != null && p > .55 ? '#fff' : '#0F2A4C'}" title="${esc(l + ' · ' + envS(e) + ' : ' + ok + '/' + I.length + L3(' validés', ' validated', ' validiert') + (ko ? ' · ' + ko + ' KO' : ''))}">${p == null ? '—' : Math.round(p * 100) + ' %'}${ko ? `<em>${ko} KO</em>` : ''}</span></td>`; }).join(''); return `<tr><th><span class="cs-co">${co}</span> ${esc(l)}</th>${cells}</tr>`; }).join('');
+  const heat = COUNTRIES.map(([co, l]) => { const cells = E2.map(e => { const I = L.filter(it => (it.countries || []).includes(co) && dget(it, co, e) !== 'N/A'), ok = I.filter(it => dget(it, co, e) === 'OK').length, ko = I.filter(it => dget(it, co, e) === 'KO').length, p = I.length ? ok / I.length : null; return `<td><span class="hm" style="background:${p == null ? '#F8FAFC' : `rgba(10,110,209,${.1 + p * .8})`};color:${p != null && p > .55 ? '#fff' : '#0F2A4C'}" title="${esc(l + ' · ' + envS(e) + ' : ' + ok + '/' + I.length + L3(' validés', ' validated', ' validiert') + (ko ? ' · ' + ko + ' KO' : ''))}">${p == null ? '—' : Math.round(p * 100) + ' %'}${ko ? `<em>${ko} KO</em>` : ''}</span></td>`; }).join(''); return `<tr><th><span class="cs-co">${co}</span> ${esc(l)}</th>${cells}</tr>`; }).join('');
   const mat = L.length ? `<div class="card" style="overflow:auto"><h4>${esc(L3('Détail par sujet', 'Detail by topic', 'Detail je Thema'))}</h4><table class="cov"><thead><tr><th rowspan="2">${esc(L3('Sujet', 'Topic', 'Thema'))}</th>${COUNTRIES.map(c => `<th colspan="${E2.length}" class="cg">${c[0]}</th>`).join('')}</tr><tr>${COUNTRIES.map(() => E2.map(e => `<th class="ce" title="${esc(envS(e))}">${esc(({ '1 - Projet': 'PJ', '2 - Test': 'TS', '3 - Formation': 'FO', '4 - Production': 'PR' })[e] || envS(e).slice(0, 2))}</th>`).join('')).join('')}</tr></thead><tbody>${L.map(it => `<tr><td class="ct"><button type="button" class="lk" data-al="godep" data-id="${it.id}">#${it.id}</button> ${esc(it.summary)}<br><small>${pill(it.status)} · ${esc(it.release || '')} · ${esc(who(it.assigned))}</small></td>${COUNTRIES.map(([co], ci) => E2.map((e, ei) => { const inS = (it.countries || []).includes(co), v = inS ? dget(it, co, e) : null, c = v ? DST_C[v] : null; return `<td class="${ei === 0 ? 'cgl' : ''}">${inS ? `<button type="button" class="sq" style="background:${c[0]};border-color:${c[1]}" data-al="dcellx" data-id="${it.id}|${co}|${e}" title="${esc(coL(co) + ' · ' + envS(e) + ' : ' + DST_L(v))}">${v === 'OK' ? '✓' : v === 'KO' ? '✕' : v === 'En cours' ? '…' : ''}</button>` : '<span class="sq0"></span>'}</td>`; }).join('')).join('')}</tr>`).join('')}</tbody></table><div class="dep-lg">${DST.map(s => `<span><i style="background:${DST_C[s][0]};border-color:${DST_C[s][1]}"></i>${esc(DST_L(s))}</span>`).join('')}<span><i style="background:#fff;border-color:#EEF2F7"></i>${esc(L3('Pays hors périmètre', 'Out of scope', 'Nicht im Umfang'))}</span></div></div>` : `<p class="empty">${esc(L3('Aucun sujet.', 'No topic.', 'Keine Themen.'))}</p>`;
   return `<div class="dash">${head}<div class="cards" style="grid-template-columns:minmax(0,1fr)"><div class="card"><h4>${esc(L3('Taux de validation par pays et par environnement', 'Validation rate by country and environment', 'Validierungsquote je Land und Umgebung'))}</h4><table class="heat"><thead><tr><th></th>${E2.map(e => `<th>${esc(envS(e))}</th>`).join('')}</tr></thead><tbody>${heat}</tbody></table></div>${mat}</div></div>`;
 }
@@ -181,8 +182,8 @@ const GEO_CSS = `#eun-alm .cs-ty{font-size:11px;font-weight:700;padding:1px 7px;
 
 // navigation
 const NAV = () => [['home', L3('Toutes les demandes', 'All requests', 'Alle Anfragen')], ['fct', L3('Fonctionnalités', 'Features', 'Funktionen')], ['pays', L3('Spécificités pays', 'Country specifics', 'Länderspezifika')], ['br', L3('Business rules', 'Business rules', 'Business Rules')], ['wf', L3('Workflows et paramétrage', 'Workflows & config', 'Workflows')], ['test', L3('Recette', 'Testing', 'Abnahme')], ['cov', L3('Couverture pays', 'Country coverage', 'Länderabdeckung')], ['dash', L3('Pilotage', 'Overview', 'Steuerung')]];
-const COLS = () => [['id', 'ID'], ['type', L3('Type', 'Type', 'Typ')], ['summary', L3('Demande', 'Request', 'Anfrage')], ['status', L3('Statut', 'Status', 'Status')], ['prio', L3('Priorité', 'Priority', 'Priorität')], ['assigned', L3('Consultant', 'Consultant', 'Berater')], ['detectedBy', L3('Demandé par', 'Requested by', 'Angefragt von')], ['domain', L3('Module', 'Module', 'Modul')], ['tool', L3('Composant', 'Component', 'Komponente')], ['obj', L3('Objet', 'Object', 'Objekt')], ['trig', L3('Déclencheur', 'Trigger', 'Auslöser')], ['countries', L3('Pays', 'Countries', 'Länder')], ['effort', L3('Charge (j)', 'Effort (d)', 'Aufwand (T)')], ['release', L3('Version cible', 'Target release', 'Zielrelease')], ['detected', L3('Demandé le', 'Requested on', 'Angefragt am')], ['estFix', L3('Échéance', 'Due', 'Fällig')], ['closing', L3('Clôturé le', 'Closed on', 'Geschlossen am')], ['lastc', L3('Dernier message', 'Last message', 'Letzte Nachricht')], ['desc', L3('Besoin métier', 'Business need', 'Bedarf')], ['regle', L3('Règle attendue', 'Expected rule', 'Erwartete Regel')], ['crit', L3('Critères d’acceptation', 'Acceptance criteria', 'Abnahmekriterien')]];
-const cellVal = (it, k) => k === 'assigned' || k === 'detectedBy' ? who(it[k]) : k === 'lastc' ? (it.comments.length ? who(it.comments[it.comments.length - 1].by) + ' : ' + it.comments[it.comments.length - 1].t.replace(/\s+/g, ' ').slice(0, 80) : '') : k === 'detected' || k === 'closing' || k === 'estFix' ? (it[k] ? dfr(new Date(it[k] + 'T12:00')) : '') : k === 'status' ? stL(it[k]) : k === 'type' ? TYPES[it.type] || it.type : k === 'countries' ? (it.countries || []).join(', ') : it[k] ?? '';
+const COLS = () => [['id', 'ID'], ['type', L3('Type', 'Type', 'Typ')], ['summary', L3('Demande', 'Request', 'Anfrage')], ['status', L3('Statut', 'Status', 'Status')], ['prio', L3('Priorité', 'Priority', 'Priorität')], ['assigned', L3('Consultant', 'Consultant', 'Berater')], ['detectedBy', L3('Demandé par', 'Requested by', 'Angefragt von')], ['domain', L3('Module', 'Module', 'Modul')], ['tool', L3('Composant', 'Component', 'Komponente')], ['obj', L3('Objet', 'Object', 'Objekt')], ['trig', L3('Déclencheur', 'Trigger', 'Auslöser')], ['countries', L3('Pays', 'Countries', 'Länder')], ['effort', L3('Charge (j)', 'Effort (d)', 'Aufwand (T)')], ['release', L3('Version cible', 'Target release', 'Zielrelease')], ['detected', L3('Demandé le', 'Requested on', 'Angefragt am')], ['estFix', L3('Mise en prod souhaitée', 'Desired go-live', 'Gewünschter Go-live')], ['nextPoint', L3('Prochain point', 'Next checkpoint', 'Nächster Termin')], ['closing', L3('Clôturé le', 'Closed on', 'Geschlossen am')], ['lastc', L3('Dernier message', 'Last message', 'Letzte Nachricht')], ['desc', L3('Besoin métier', 'Business need', 'Bedarf')], ['regle', L3('Règle attendue', 'Expected rule', 'Erwartete Regel')], ['crit', L3('Critères d’acceptation', 'Acceptance criteria', 'Abnahmekriterien')]];
+const cellVal = (it, k) => k === 'assigned' || k === 'detectedBy' ? who(it[k]) : k === 'lastc' ? (it.comments.length ? who(it.comments[it.comments.length - 1].by) + ' : ' + it.comments[it.comments.length - 1].t.replace(/\s+/g, ' ').slice(0, 80) : '') : k === 'detected' || k === 'closing' || k === 'estFix' || k === 'nextPoint' ? (it[k] ? dfr(new Date(it[k] + 'T12:00')) : '') : k === 'status' ? stL(it[k]) : k === 'type' ? TYPES[it.type] || it.type : k === 'countries' ? (it.countries || []).join(', ') : it[k] ?? '';
 const lastAt = it => { const c = it.comments[it.comments.length - 1], h = it.hist[it.hist.length - 1]; return Math.max(c ? +new Date(c.at) : 0, h ? +new Date(h.at) : 0, +new Date(it.detected + 'T09:00')); };
 const myTurn = it => RH_TURN(it.status) || it.status === 'Demandée' && !it.comments.length || (() => { const c = it.comments[it.comments.length - 1]; return !!c && CONSULTANTS.some(k => k.id === c.by) && !CLOSED(it.status); })();
 const typeTag = t => `<span class="cs-ty" style="--c:${TYPE_C[t] || '#64748B'}">${esc(TYPES[t] || t)}</span>`;
@@ -202,7 +203,7 @@ const ago = t => { const m = Math.round((Date.now() - t) / 6e4); if (m < 60) ret
 const initials = n => String(n || '?').split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
 const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const av = (id, sz = 32) => { const n = who(id), ext = CONSULTANTS.some(c => c.id === id); return `<span class="cs-av${ext ? ' ext' : ''}" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz * .36)}px;${ext ? '' : `background:hsl(${hue(n)} 55% 90%);color:hsl(${hue(n)} 45% 30%)`}" title="${esc(n)}">${esc(initials(n))}</span>`; };
-const ST_C = { 'Demandée': '#98A2B3', 'En chiffrage': '#53B1FD', 'Devis à valider': '#F79009', 'En paramétrage': '#2E90FA', 'En recette': '#1F4E8C', 'En production': '#12B76A', 'En attente': '#D0D5DD', 'Refusée': '#667085' };
+const ST_C = { 'Demandée': '#8396A8', 'En chiffrage': '#64A6E8', 'Devis à valider': '#E76500', 'En paramétrage': '#0A6ED1', 'En recette': '#0B4F94', 'En production': '#256F3A', 'En attente': '#B4BEC8', 'Refusée': '#AA0808' };
 const pill = s => `<span class="cs-st" style="--c:${ST_C[s] || '#64748B'}">${esc(stL(s))}</span>`;
 const prioTag = p => `<span class="cs-pr p${p[0]}">${esc(p.replace(/^\d - /, ''))}</span>`;
 const fmtDT = s => { const d = new Date(s); return isNaN(d) ? '' : dfr(d) + ' · ' + p2(d.getHours()) + 'h' + p2(d.getMinutes()); };
@@ -454,51 +455,445 @@ const PRO_CSS = `
 #eun-alm .dep-top div{border-radius:10px!important;background:#fff!important;border-color:#EAECF0!important}
 #eun-alm-m .bx{border-radius:12px!important}#eun-alm-m .bf button.pri{background:#1F4E8C!important;border-color:#1F4E8C!important}#eun-alm-m .tp button.on{background:#F5F8FC!important;border-color:#1F4E8C!important;color:#1F4E8C!important}
 `;
-function ensureCss() { if (document.getElementById('eun-alm-css')) { document.getElementById('eun-alm-css').textContent = CSS + GEO_CSS + PRO_CSS; return; } const s = document.createElement('style'); s.id = 'eun-alm-css'; s.textContent = CSS + GEO_CSS + PRO_CSS; document.head.appendChild(s); }
+const FIORI_CSS = `
+#eun-alm{--fb:#0A6ED1;--fbh:#0858A8;--fbl:#EBF5FE;--ftx:#1D2D3E;--fs:#556B82;--fm:#7A8A9C;--fbd:#D5DADD;--fbl2:#E5E9EC;--fbg:#F5F6F7;--fpos:#256F3A;--fposb:#EBF5EE;--fcrt:#B44F00;--fcrtb:#FEF3E6;--fneg:#AA0808;--fnegb:#FDEDED;--finf:#0A6ED1;--finfb:#EBF5FE;--fneu:#5B738B;--fneub:#EFF1F3;
+  background:var(--fbg)!important;color:var(--ftx)!important;font-family:"72","72full",-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif!important;font-size:14px!important;-webkit-font-smoothing:antialiased}
+#eun-alm div,#eun-alm span,#eun-alm button,#eun-alm label{font-family:inherit}
+#eun-alm button{font:inherit;color:inherit}
+#eun-alm .f-sp{flex:1}
+#eun-alm .f-mut{color:var(--fm);font-weight:400}
+#eun-alm .f-s{color:var(--fs);font-size:12px}
+#eun-alm .f-v{font-weight:600;color:var(--ftx)}
+#eun-alm .f-v.neg,#eun-alm .neg .f-v{color:var(--fneg)}
+#eun-alm .f-vsep{width:1px;height:22px;background:var(--fbl2);flex:none}
+/* barre d'application */
+#eun-alm .f-shell{display:flex!important;flex-direction:row!important;align-items:center;gap:12px;height:52px;padding:0 16px;background:#fff;border-bottom:1px solid var(--fbl2);flex:none;box-shadow:0 1px 2px rgba(29,45,62,.06)}
+#eun-alm .f-shell .em-btn{background:transparent!important;color:var(--fs)!important;border:0!important;border-radius:8px!important;width:36px!important;height:36px!important;box-shadow:none!important}
+#eun-alm .f-shell .em-btn:hover{background:var(--fbg)!important}
+#eun-alm .f-brand{display:flex;align-items:center;gap:8px;border:0;background:transparent;cursor:pointer;padding:4px 6px;border-radius:8px;font-weight:700;font-size:15px;color:var(--ftx)}
+#eun-alm .f-brand:hover{background:var(--fbg)}
+#eun-alm .f-logo{width:26px;height:26px;border-radius:6px;background:var(--fb);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:800}
+#eun-alm .f-app{font-size:14px;font-weight:600;color:var(--fs);white-space:nowrap}
+#eun-alm .f-srch{display:flex;align-items:center;gap:8px;width:min(440px,36vw);height:36px;padding:0 12px;border-radius:18px;background:var(--fbg);border:1px solid transparent;color:var(--fs)}
+#eun-alm .f-srch:focus-within{background:#fff;border-color:var(--fb);box-shadow:0 0 0 3px rgba(10,110,209,.12)}
+#eun-alm .f-srch input{flex:1;border:0!important;outline:0;background:transparent!important;font-size:13.5px;color:var(--ftx);min-width:0;box-shadow:none!important;padding:0!important}
+#eun-alm .f-me{width:32px;height:32px;border-radius:50%;background:#5D36FF14;color:#4B2BC8;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none;border:1px solid #5D36FF33}
+/* boutons */
+#eun-alm .f-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--fbd);background:#fff;color:var(--fb);font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s}
+#eun-alm .f-btn:hover{background:var(--fbl);border-color:var(--fb)}
+#eun-alm .f-btn.emph{background:var(--fb);border-color:var(--fb);color:#fff}
+#eun-alm .f-btn.emph:hover{background:var(--fbh);border-color:var(--fbh)}
+#eun-alm .f-btn.ghost{border-color:transparent;background:transparent}
+#eun-alm .f-btn.ghost:hover{background:var(--fbl);border-color:transparent}
+#eun-alm .f-btn.neg{color:var(--fneg)}#eun-alm .f-btn.neg:hover{background:var(--fnegb)}
+#eun-alm .f-btn[disabled]{color:var(--fm);background:#fff;border-color:var(--fbl2);cursor:default}
+#eun-alm .f-ib{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;border:0;background:transparent;color:var(--fs);cursor:pointer;flex:none}
+#eun-alm .f-ib:hover{background:var(--fbl);color:var(--fb)}
+#eun-alm .f-sel,#eun-alm .f-in{height:32px;border:1px solid var(--fbd)!important;border-radius:8px!important;background:#fff!important;color:var(--ftx)!important;padding:0 10px!important;font-size:13px!important;outline:0;box-shadow:none!important;min-width:0}
+#eun-alm .f-sel:focus,#eun-alm .f-in:focus{border-color:var(--fb)!important;box-shadow:0 0 0 3px rgba(10,110,209,.12)!important}
+#eun-alm .f-sel.sm{height:30px;font-size:12.5px!important;border-color:transparent!important;color:var(--fs)!important}
+#eun-alm .f-sel.sm:hover{border-color:var(--fbd)!important}
+/* en-tête de page */
+#eun-alm .f-dph{background:#fff;padding:14px 24px 0;border-bottom:1px solid var(--fbl2);flex:none}
+#eun-alm .f-dpt{display:flex;align-items:flex-start;gap:16px}
+#eun-alm .f-h1{font-size:20px;font-weight:700;color:var(--ftx);letter-spacing:-.01em}
+#eun-alm .f-sub{display:flex;align-items:center;gap:8px;margin-top:4px;color:var(--fs);font-size:13px;flex-wrap:wrap}
+#eun-alm .f-sub .f-sel{height:28px;font-weight:600;color:var(--fb)!important;border-color:transparent!important;padding:0 6px!important;background:transparent!important}
+#eun-alm .f-sub .f-sel:hover{background:var(--fbl)!important}
+#eun-alm .f-dot{color:var(--fbd)}
+#eun-alm .f-kpis{display:flex;gap:0;margin:12px 0 2px;flex-wrap:wrap}
+#eun-alm .f-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:2px 28px 2px 0;margin-right:28px;border:0;background:transparent;border-right:1px solid var(--fbl2);cursor:default;text-align:left}
+#eun-alm .f-kpi:last-child{border-right:0}
+#eun-alm .f-kpi[data-al]{cursor:pointer}#eun-alm .f-kpi[data-al]:hover .f-kl{color:var(--fb);text-decoration:underline}
+#eun-alm .f-kv{font-size:24px;font-weight:300;line-height:1.15;color:var(--ftx)}#eun-alm .f-kv small{font-size:13px;color:var(--fs)}
+#eun-alm .f-kl{font-size:12px;color:var(--fs)}
+#eun-alm .f-kpi.crt .f-kv{color:var(--fcrt)}#eun-alm .f-kpi.pos .f-kv{color:var(--fpos)}#eun-alm .f-kpi.neg .f-kv{color:var(--fneg)}
+/* barre d'onglets */
+#eun-alm .f-itb{display:flex!important;flex-direction:row!important;align-items:stretch;gap:4px;overflow-x:auto;scrollbar-width:none}
+#eun-alm .f-itb button{position:relative;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 12px;border:0;background:transparent;color:var(--fs);font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+#eun-alm .f-itb button:hover{color:var(--fb)}
+#eun-alm .f-itb button.on{color:var(--fb)}
+#eun-alm .f-itb button.on::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--fb)}
+#eun-alm .f-cnt{font-size:11.5px;font-weight:600;color:var(--fs);background:var(--fneub);border-radius:9px;padding:1px 7px;line-height:16px}
+#eun-alm .on .f-cnt{background:var(--fbl);color:var(--fb)}
+#eun-alm .f-itsep{width:1px;margin:12px 8px;background:var(--fbl2)}
+/* barre de filtres */
+#eun-alm .f-fbar{display:flex;align-items:flex-end;gap:14px;padding:12px 24px;background:#fff;border-bottom:1px solid var(--fbl2);flex:none;flex-wrap:wrap}
+#eun-alm .f-fld{display:flex;flex-direction:column;gap:4px;min-width:150px;margin:0}
+#eun-alm .f-fbar .f-fld{width:180px}
+#eun-alm .f-lb{font-size:12px;color:var(--fs);font-weight:400}
+#eun-alm .f-tg{display:flex;gap:6px}
+#eun-alm .f-chk{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border:1px solid var(--fbd);border-radius:8px;background:#fff;font-size:13px;color:var(--ftx);cursor:pointer;white-space:nowrap}
+#eun-alm .f-chk i{width:16px;height:16px;border:1.5px solid var(--fm);border-radius:4px;display:grid;place-items:center;color:#fff}
+#eun-alm .f-chk.on{border-color:var(--fb);background:var(--fbl)}#eun-alm .f-chk.on i{background:var(--fb);border-color:var(--fb)}
+/* mise en page en colonnes */
+#eun-alm .f-fcl{flex:1;min-height:0;display:grid;grid-template-columns:1fr;gap:0;padding:16px 24px;overflow:hidden}
+#eun-alm .f-fcl.two{grid-template-columns:minmax(340px,36%) minmax(0,1fr);gap:16px}
+#eun-alm .two .f-tbar .f-sel.sm{max-width:150px}
+#eun-alm .f-cbox textarea:focus,#eun-alm .f-in:focus,#eun-alm .f-sel:focus,#eun-alm .f-srch input:focus{outline:none!important}
+#eun-alm .f-card .bar2{background:#D6E8FA!important;border-radius:4px!important;height:16px!important;top:10px!important}#eun-alm .f-card .bar2 u{background:var(--fb)!important}#eun-alm .f-card .bar2 em{line-height:16px!important}#eun-alm .f-card .bar2.on{box-shadow:0 0 0 2px #0B4F94!important}
+#eun-alm .f-card .now{background:var(--fneg)!important}
+#eun-alm .f-col1,#eun-alm .f-col2{min-height:0;display:flex;flex-direction:column}
+#eun-alm .f-content{flex:1;min-height:0;overflow:auto}
+#eun-alm .f-pad{padding:16px 24px}
+#eun-alm .f-card,#eun-alm .f-list,#eun-alm .f-op{background:#fff;border-radius:12px;box-shadow:0 0 0 1px rgba(29,45,62,.07),0 2px 6px rgba(29,45,62,.06)}
+/* tableau */
+#eun-alm .f-list{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;outline:0}
+#eun-alm .f-tbar{display:flex;align-items:center;gap:6px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--fbl2);flex:none}
+#eun-alm .f-vbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#eun-alm .f-tt{font-size:14.5px;font-weight:700;color:var(--ftx)}
+#eun-alm .f-seg{display:inline-flex;border:1px solid var(--fbd);border-radius:8px;overflow:hidden}
+#eun-alm .f-seg button{width:32px;height:28px;border:0;background:#fff;color:var(--fs);display:grid;place-items:center;cursor:pointer}
+#eun-alm .f-seg button+button{border-left:1px solid var(--fbd)}
+#eun-alm .f-seg button.on{background:var(--fbl);color:var(--fb)}
+#eun-alm .f-th,#eun-alm .f-row{display:grid;grid-template-columns:56px minmax(240px,1fr) 120px 170px 96px 112px 96px 150px 18px;align-items:center;gap:12px;padding:0 12px 0 16px}
+#eun-alm .two .f-th,#eun-alm .two .f-row{grid-template-columns:52px minmax(0,1fr) 128px 16px}
+#eun-alm .two .c-x{display:none!important}
+#eun-alm .f-th{height:36px;background:#F7F8F9;border-bottom:1px solid var(--fbl2);font-size:12px;color:var(--fs);font-weight:600;flex:none}
+#eun-alm .f-rows{flex:1;min-height:0;overflow:auto}
+#eun-alm .f-row{width:100%;min-height:58px;border:0;border-bottom:1px solid #EEF0F2;background:#fff;text-align:left;cursor:pointer;position:relative;padding-top:8px;padding-bottom:8px}
+#eun-alm .f-row:hover{background:#F5F9FD}
+#eun-alm .f-row.on{background:var(--fbl)}
+#eun-alm .f-row.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--fb)}
+#eun-alm .f-row:focus-visible{outline:2px solid var(--fb);outline-offset:-2px}
+#eun-alm .c-id{font-size:12.5px;color:var(--fs);font-variant-numeric:tabular-nums}
+#eun-alm .c-ti{display:flex;flex-direction:column;gap:3px;min-width:0}
+#eun-alm .c-ti .t1{font-weight:600;color:var(--ftx);font-size:13.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#eun-alm .c-ti .t2{font-size:12px;color:var(--fs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#eun-alm .t2x{display:none}#eun-alm .two .t2x{display:inline}
+#eun-alm .f-unr{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--fb);margin-right:7px;vertical-align:2px}
+#eun-alm .c-co{display:flex;gap:4px;flex-wrap:wrap}
+#eun-alm .f-cc{font-size:11px;font-weight:600;color:var(--fs);border:1px solid var(--fbd);border-radius:4px;padding:0 4px;line-height:16px}
+#eun-alm .c-cs{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}#eun-alm .c-cs>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#eun-alm .c-du{font-size:13px;font-variant-numeric:tabular-nums}#eun-alm .c-du.neg{color:var(--fneg);font-weight:600}
+#eun-alm .c-st{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#eun-alm .c-ch{color:var(--fm)}
+#eun-alm .f-turn{font-size:11.5px;color:var(--fcrt);font-weight:600}
+#eun-alm .f-ago{font-size:11.5px;color:var(--fm)}
+/* statuts et priorités */
+#eun-alm .f-os{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;border-radius:6px;padding:2px 8px;line-height:18px;white-space:nowrap}
+#eun-alm .f-os i{width:6px;height:6px;border-radius:50%;background:currentColor}
+#eun-alm .f-os.big{font-size:14px;padding:4px 10px}
+#eun-alm .f-os.pos{color:var(--fpos);background:var(--fposb)}#eun-alm .f-os.crt{color:var(--fcrt);background:var(--fcrtb)}#eun-alm .f-os.neg{color:var(--fneg);background:var(--fnegb)}#eun-alm .f-os.inf{color:var(--finf);background:var(--finfb)}#eun-alm .f-os.neu{color:var(--fneu);background:var(--fneub)}
+#eun-alm .f-pr{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600}
+#eun-alm .f-pr.p1{color:var(--fneg)}#eun-alm .f-pr.p2{color:var(--fcrt)}#eun-alm .f-pr.p3{color:var(--fs)}
+#eun-alm .f-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:60px 20px;color:var(--fs);text-align:center;flex:1}
+#eun-alm .f-empty svg{color:var(--fm)}#eun-alm .f-empty b{color:var(--ftx);font-size:15px}
+/* page objet */
+#eun-alm .f-op{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#eun-alm .f-oph{padding:16px 20px 14px;border-bottom:1px solid var(--fbl2);flex:none}
+#eun-alm .f-opt{display:flex;align-items:flex-start;gap:12px}
+#eun-alm .f-opn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+#eun-alm .f-crumb{font-size:12px;color:var(--fs)}
+#eun-alm .f-title{width:100%;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;font-size:19px!important;font-weight:700!important;color:var(--ftx)!important;padding:2px 6px!important;margin-left:-7px;outline:0;box-shadow:none!important}
+#eun-alm .f-title:hover{border-color:var(--fbd)!important}#eun-alm .f-title:focus{border-color:var(--fb)!important;background:#fff!important}
+#eun-alm .f-opa{display:flex;align-items:center;gap:4px;flex:none}
+#eun-alm .f-facets{display:flex;flex-wrap:wrap;gap:14px 28px;margin:14px 0 4px}
+#eun-alm .f-fc{display:flex;flex-direction:column;gap:5px;min-width:0}
+#eun-alm .f-fc.w{min-width:220px;flex:1}
+#eun-alm .f-who{display:flex;align-items:center;gap:8px}#eun-alm .f-who>span:last-child{display:flex;flex-direction:column;line-height:1.25}
+#eun-alm .f-num{font-size:20px;font-weight:300;line-height:1}#eun-alm .f-num small{font-size:12px;color:var(--fs)}
+#eun-alm .f-prog{display:block;height:6px;border-radius:3px;background:var(--fbl2);overflow:hidden;max-width:260px}#eun-alm .f-prog i{display:block;height:100%;background:var(--fb);border-radius:3px}
+#eun-alm .f-flowr{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
+#eun-alm .f-flow{display:flex;align-items:center;gap:0;flex-wrap:wrap}
+#eun-alm .f-step{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:4px 6px;border-radius:6px;font-size:12.5px;color:var(--fs);cursor:pointer}
+#eun-alm .f-step:hover{background:var(--fbg)}
+#eun-alm .f-step i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-style:normal;font-weight:700;border:1.5px solid var(--fbd);color:var(--fs);background:#fff}
+#eun-alm .f-step.dn i{background:var(--fb);border-color:var(--fb);color:#fff}
+#eun-alm .f-step.cu{color:var(--ftx);font-weight:700}#eun-alm .f-step.cu i{border-color:var(--fb);color:var(--fb);box-shadow:0 0 0 3px rgba(10,110,209,.15)}
+#eun-alm .f-step.cu.me i{border-color:var(--fcrt);color:var(--fcrt);box-shadow:0 0 0 3px rgba(180,79,0,.15)}
+#eun-alm .f-ln{width:18px;height:1.5px;background:var(--fbd)}
+#eun-alm .f-strip{display:flex;align-items:center;gap:10px;margin-top:12px;padding:8px 10px 8px 12px;border-radius:8px;border:1px solid;font-size:13px;flex-wrap:wrap}
+#eun-alm .f-strip .f-st{flex:1;min-width:200px}
+#eun-alm .f-strip.info{background:var(--finfb);border-color:#B8D8F5;color:#0B4F94}
+#eun-alm .f-strip.warn{background:var(--fcrtb);border-color:#F5CDA0;color:#8A3C00}
+#eun-alm .f-strip.ok{background:var(--fposb);border-color:#B5DCC0;color:#1C5A2E}
+#eun-alm .f-strip.neg{background:var(--fnegb);border-color:#F2B8B8;color:#8A0606}
+#eun-alm .f-si{display:grid;place-items:center}
+#eun-alm .f-itb.sub{padding:0 12px;border-bottom:1px solid var(--fbl2);flex:none;position:sticky;top:0;z-index:2;background:#fff}
+#eun-alm .f-itb.sub button{height:42px;font-size:13px}
+#eun-alm .f-opsc{flex:1;min-height:0;overflow:auto}
+#eun-alm .f-opb{padding:18px 20px}
+#eun-alm .f-sect{display:flex;flex-direction:column;gap:12px}
+#eun-alm .f-sh{display:flex;align-items:center;gap:8px}
+/* fil d'échanges */
+#eun-alm .f-feedl{display:flex;flex-direction:column}
+#eun-alm .f-feed{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #EEF0F2}
+#eun-alm .f-feed:last-child{border-bottom:0}
+#eun-alm .f-fb{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+#eun-alm .f-fh{display:flex;align-items:baseline;gap:8px}
+#eun-alm .f-ft{font-size:13.5px;line-height:1.5;color:var(--ftx);white-space:pre-wrap;word-wrap:break-word}
+#eun-alm .f-ft.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+#eun-alm .f-feed.me .f-ft{color:#22384D}
+#eun-alm .f-prev{border:1px solid var(--fbl2);border-radius:10px;padding:12px}
+#eun-alm .f-sys{display:flex;align-items:center;gap:10px;color:var(--fm);font-size:11.5px;padding:8px 0}
+#eun-alm .f-sys::before,#eun-alm .f-sys::after{content:"";flex:1;height:1px;background:#EEF0F2}
+#eun-alm .f-comp{display:flex;gap:10px;padding:12px 20px 14px;border-top:1px solid var(--fbl2);background:#FAFBFC;flex:none}
+#eun-alm .f-cbox{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+#eun-alm .f-cbox textarea{width:100%;min-height:42px;max-height:160px;resize:vertical;border:1px solid var(--fbd)!important;border-radius:8px!important;padding:9px 12px!important;font-size:13.5px!important;background:#fff!important;outline:0;box-shadow:none!important;transition:min-height .15s}
+#eun-alm .f-cbox textarea:focus{border-color:var(--fb)!important;box-shadow:0 0 0 3px rgba(10,110,209,.12)!important;min-height:76px}
+#eun-alm .f-comp.has textarea{min-height:76px}
+#eun-alm .f-cbox .qs{display:none;gap:6px;flex-wrap:wrap}
+#eun-alm .f-cbox:focus-within .qs{display:flex}
+#eun-alm .f-cbox .q{border:1px solid var(--fbd);background:#fff;color:var(--fb);border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer;text-align:left}
+#eun-alm .f-cbox .q:hover{background:var(--fbl);border-color:var(--fb)}
+#eun-alm .f-crow{display:flex;align-items:center;gap:8px}
+#eun-alm .f-crow label.f-btn{cursor:pointer}
+/* formulaire */
+#eun-alm .f-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px 28px}
+#eun-alm .f-grp{display:flex;flex-direction:column;gap:12px}
+#eun-alm .f-gt{font-size:13.5px;font-weight:700;color:var(--ftx);padding-bottom:6px;border-bottom:1px solid var(--fbl2)}
+#eun-alm .f-grp .f-fld{min-width:0}
+#eun-alm .f-grp .f-in{width:100%}
+/* volets existants harmonisés */
+#eun-alm .cs-av{border-radius:50%!important;flex:none;display:inline-grid!important;place-items:center;font-weight:700}
+#eun-alm .cs-av.ext{background:#E8F1FB!important;color:#0B4F94!important;box-shadow:inset 0 0 0 1px #B8D8F5!important}
+#eun-alm .cs-co{border-radius:4px!important;font-size:11px!important;font-weight:700!important;padding:1px 5px!important;margin-right:3px}
+#eun-alm .f-opb .spec label{color:var(--ftx)!important;font-weight:700!important;font-size:13.5px!important}
+#eun-alm .f-opb .spec small{color:var(--fs)!important;font-weight:400!important}
+#eun-alm .f-opb textarea{border:1px solid var(--fbd)!important;border-radius:8px!important;font-size:13.5px!important;padding:10px 12px!important;background:#fff!important}
+#eun-alm .f-opb textarea:focus{border-color:var(--fb)!important;outline:0;box-shadow:0 0 0 3px rgba(10,110,209,.12)!important}
+#eun-alm .f-opb .chip{border-radius:8px!important;border-color:var(--fbd)!important;font-size:12.5px!important}
+#eun-alm .f-opb .chip.on{background:var(--fbl)!important;border-color:var(--fb)!important;color:var(--fb)!important}
+#eun-alm .f-opb table.dep{border-collapse:separate!important;border-spacing:0!important;width:100%;border:1px solid var(--fbl2);border-radius:10px;overflow:hidden}
+#eun-alm .f-opb table.dep th,#eun-alm .f-opb table.dep td{border-bottom:1px solid #EEF0F2!important;padding:8px!important;font-size:12.5px;background:#fff}
+#eun-alm .f-opb table.dep thead th{background:#F7F8F9!important;color:var(--fs)!important;font-weight:600!important}
+#eun-alm .f-opb .dc{border-radius:6px!important;font-weight:600!important;font-size:12px!important}
+#eun-alm .f-opb .dep-top div{border-radius:10px!important;border:1px solid var(--fbl2)!important;background:#fff!important;box-shadow:none!important}
+#eun-alm .f-opb .drop{border:1.5px dashed var(--fbd)!important;border-radius:10px!important;background:#FAFBFC!important;color:var(--fs)!important}
+#eun-alm .f-opb .file{border:1px solid var(--fbl2)!important;border-radius:10px!important;box-shadow:none!important}
+#eun-alm .f-opb .lk{color:var(--fb)!important}#eun-alm .f-opb .lk.dn{color:var(--fneg)!important}
+#eun-alm .f-opb .tl li{border-left-color:var(--fbl2)!important}
+#eun-alm .btn{border-radius:8px!important;border-color:var(--fbd)!important;color:var(--fb)!important;font-weight:600!important}
+#eun-alm .btn.pri{background:var(--fb)!important;border-color:var(--fb)!important;color:#fff!important}
+#eun-alm .chip{border-radius:8px!important;border-color:var(--fbd)!important}
+#eun-alm .chip.on{background:var(--fbl)!important;border-color:var(--fb)!important;color:var(--fb)!important}
+#eun-alm .f-content .dash{padding:16px 24px!important;background:transparent!important}
+#eun-alm .f-content .kp div,#eun-alm .f-content .card{border-radius:12px!important;box-shadow:0 0 0 1px rgba(29,45,62,.07),0 2px 6px rgba(29,45,62,.06)!important;border-top:0!important}
+#eun-alm .f-content .kp b{font-weight:300!important;font-size:26px!important;color:var(--ftx)!important}
+#eun-alm .f-content .card h4{font-size:14px!important;font-weight:700!important;color:var(--ftx)!important}
+#eun-alm .f-content .bar i{border-radius:3px!important;height:8px!important}
+#eun-alm .f-content .tc{border-radius:12px!important;box-shadow:0 0 0 1px rgba(29,45,62,.07),0 2px 6px rgba(29,45,62,.06)!important;border-left-width:3px!important}
+#eun-alm .f-content .tc .act button{border-radius:8px!important}
+#eun-alm .f-content table.heat td .hm{border-radius:6px!important}
+#eun-alm .f-pad .kb{background:transparent!important;padding:0!important}
+#eun-alm .f-pad .kb{overflow-x:auto!important}
+#eun-alm .f-pad .kc{background:#EEF1F4!important;border-radius:12px!important;flex:0 0 260px!important;min-width:260px!important}
+#eun-alm .f-pad .kt{flex-wrap:wrap}#eun-alm .f-pad .kt span:last-child{white-space:nowrap;margin-left:auto}
+#eun-alm .f-pad .kcard{border-radius:10px!important;box-shadow:0 0 0 1px rgba(29,45,62,.07),0 1px 3px rgba(29,45,62,.08)!important;border:0!important}
+#eun-alm .f-pad .kcard.on{box-shadow:0 0 0 2px var(--fb)!important}
+#eun-alm .f-card .plan{padding:16px 20px}
+/* fenêtre de création */
+#eun-alm-m .bx{border-radius:14px!important;font-family:"72",-apple-system,"Segoe UI",Roboto,Arial,sans-serif!important}
+#eun-alm-m .bh{font-size:17px!important;font-weight:700!important;color:#1D2D3E!important}
+#eun-alm-m .pri{background:#0A6ED1!important;border-color:#0A6ED1!important;color:#fff!important;border-radius:8px!important}
+#eun-alm-m .tp button.on{border-color:#0A6ED1!important;background:#EBF5FE!important;color:#0A6ED1!important}
+#eun-alm-m input,#eun-alm-m select,#eun-alm-m textarea{border-radius:8px!important}
+
+#eun-alm .c-ti .t3{display:flex;align-items:flex-start;gap:6px;margin-top:3px;font-size:12px;color:var(--fs);line-height:1.35}
+#eun-alm .c-ti .t3>svg{flex:none;margin-top:2px;color:var(--fm)}
+#eun-alm .c-ti .t3>span{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+#eun-alm .c-ti .t3.ext>svg{color:var(--fb)}#eun-alm .c-ti .t3.ext .t3n{color:var(--fb)}
+#eun-alm .t3n{font-weight:600;color:var(--ftx)}
+#eun-alm .c-np{display:flex;flex-direction:column;font-size:13px}#eun-alm .c-np small{font-size:11.5px;color:var(--fs)}#eun-alm .c-np.neg span{color:var(--fneg);font-weight:600}
+#eun-alm .f-msg{display:flex;gap:12px;padding:12px 14px;border-radius:10px;margin-bottom:10px}
+#eun-alm .f-msg.ext{background:#fff;border:1px solid var(--fbl2);border-left:3px solid var(--fb)}
+#eun-alm .f-msg.me{background:#F5F6F7;border:1px solid #ECEEF0;margin-left:28px}
+#eun-alm .f-mb{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+#eun-alm .f-tags{display:flex;gap:6px;flex-wrap:wrap}
+#eun-alm .f-tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--fs);background:#fff;border:1px solid var(--fbd);border-radius:6px;padding:1px 7px;line-height:18px}
+#eun-alm .f-tag.k{color:#0B4F94;background:var(--fbl);border-color:#B8D8F5}
+#eun-alm .f-tag.e{color:#5B3CC4;background:#F3F0FF;border-color:#D8CCFF}
+#eun-alm .f-tag.p{color:var(--fpos);background:var(--fposb);border-color:#B5DCC0}
+#eun-alm .f-more{align-self:center;border:0;background:transparent;color:var(--fb);font-size:12.5px;font-weight:600;cursor:pointer;padding:4px 8px;border-radius:6px}#eun-alm .f-more:hover{background:var(--fbl)}
+#eun-alm .f-reply{margin-top:8px;border:1px solid var(--fbd);border-radius:12px;padding:14px 16px;background:#FAFBFC;display:flex;flex-direction:column;gap:12px}
+#eun-alm .f-reply:focus-within{border-color:var(--fb);box-shadow:0 0 0 3px rgba(10,110,209,.08)}
+#eun-alm .f-rh{display:flex;align-items:center;gap:10px}
+#eun-alm .f-rg{display:flex;flex-wrap:wrap;gap:10px 12px}#eun-alm .f-rg>.f-fld{flex:1 1 128px;min-width:118px}#eun-alm .f-rg>div.f-fld{flex:0 0 auto}
+#eun-alm .f-list .f-tbar .f-tt{white-space:nowrap}
+#eun-alm .f-rg .f-fld{min-width:0}#eun-alm .f-rg .f-in{width:100%}
+#eun-alm .f-envs{display:inline-flex;border:1px solid var(--fbd);border-radius:8px;overflow:hidden;height:32px;background:#fff}
+#eun-alm .f-envs button{flex:1;min-width:52px;border:0;background:#fff;color:var(--ftx);font-size:13px;font-weight:600;cursor:pointer;padding:0 10px}
+#eun-alm .f-envs button+button{border-left:1px solid var(--fbd)}
+#eun-alm .f-envs button:hover{background:var(--fbl)}
+#eun-alm .f-envs button.on{background:var(--fb);color:#fff}
+#eun-alm .f-reply .f-cbox textarea{min-height:70px}
+#eun-alm .f-reply .f-cbox textarea:focus{min-height:90px}
+#eun-alm .f-reply.has .qs{display:flex}
+
+#eun-alm .f-dph{padding:10px 24px 0!important}
+#eun-alm .f-dpt{align-items:center!important;gap:10px!important;flex-wrap:wrap}
+#eun-alm .f-h1{font-size:17px!important}
+#eun-alm .f-prj{height:30px!important;font-weight:600;color:var(--fb)!important;border-color:transparent!important;background:var(--fbl)!important;padding:0 8px!important}
+#eun-alm .f-kchips{display:flex;gap:6px;flex-wrap:wrap;margin-left:6px}
+#eun-alm .f-kc{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:13px;background:var(--fneub);color:var(--fs);font-size:12.5px;border:1px solid transparent;white-space:nowrap}
+#eun-alm .f-kc b{color:var(--ftx);font-weight:700}
+#eun-alm button.f-kc{cursor:pointer}#eun-alm button.f-kc:hover{border-color:var(--fbd)}
+#eun-alm .f-kc.crt{background:var(--fcrtb);color:var(--fcrt)}#eun-alm .f-kc.crt b{color:var(--fcrt)}
+#eun-alm .f-kc.on{border-color:var(--fcrt);box-shadow:0 0 0 1px var(--fcrt)}
+#eun-alm .f-kc.neg{background:var(--fnegb);color:var(--fneg)}#eun-alm .f-kc.neg b{color:var(--fneg)}
+#eun-alm .f-btn.on{background:var(--fbl);border-color:var(--fb)}
+#eun-alm .f-dph .f-itb button{height:40px}
+#eun-alm .f-fcl{padding:12px 16px!important}
+#eun-alm .f-fcl.two{grid-template-columns:minmax(300px,28%) minmax(0,1fr)!important;gap:12px!important}
+#eun-alm .f-oph{padding:12px 18px 10px!important}
+#eun-alm .f-title{font-size:17px!important}
+#eun-alm .f-obody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px}
+#eun-alm .f-obody .f-opsc{min-height:0;overflow:auto}
+#eun-alm .f-aside{border-left:1px solid var(--fbl2);background:#FAFBFC;overflow:auto;min-height:0}
+#eun-alm .f-ab{padding:14px 16px;border-bottom:1px solid var(--fbl2);display:flex;flex-direction:column;gap:10px}
+#eun-alm .f-at{font-size:12px;font-weight:700;color:var(--fs);text-transform:uppercase;letter-spacing:.04em}
+#eun-alm .f-ast{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#eun-alm .f-ahint{font-size:12.5px;line-height:1.45;padding:8px 10px;border-radius:8px;border:1px solid}
+#eun-alm .f-ahint.info{background:var(--finfb);border-color:#B8D8F5;color:#0B4F94}#eun-alm .f-ahint.warn{background:var(--fcrtb);border-color:#F5CDA0;color:#8A3C00}#eun-alm .f-ahint.ok{background:var(--fposb);border-color:#B5DCC0;color:#1C5A2E}#eun-alm .f-ahint.neg{background:var(--fnegb);border-color:#F2B8B8;color:#8A0606}
+#eun-alm .f-aact{display:flex;flex-direction:column;gap:6px}#eun-alm .f-aact .f-btn{justify-content:center;white-space:normal;height:auto;min-height:32px;padding:6px 10px;text-align:center}
+#eun-alm .f-vflow{display:flex;flex-direction:column;position:relative}
+#eun-alm .f-vs{display:flex;align-items:center;gap:10px;border:0;background:transparent;padding:5px 6px;border-radius:6px;font-size:13px;color:var(--fs);cursor:pointer;text-align:left;position:relative}
+#eun-alm .f-vs:hover{background:#EEF2F6}
+#eun-alm .f-vs+.f-vs::before{content:"";position:absolute;left:15px;top:-6px;height:10px;width:1.5px;background:var(--fbd)}
+#eun-alm .f-vs i{width:20px;height:20px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:11px;font-style:normal;font-weight:700;border:1.5px solid var(--fbd);color:var(--fs);background:#fff}
+#eun-alm .f-vs.dn i{background:var(--fb);border-color:var(--fb);color:#fff}#eun-alm .f-vs.dn{color:var(--ftx)}
+#eun-alm .f-vs.cu{color:var(--ftx);font-weight:700;background:#fff;box-shadow:0 0 0 1px var(--fbl2)}#eun-alm .f-vs.cu i{border-color:var(--fb);color:var(--fb);box-shadow:0 0 0 3px rgba(10,110,209,.15)}
+#eun-alm .f-vs.cu.me i{border-color:var(--fcrt);color:var(--fcrt);box-shadow:0 0 0 3px rgba(180,79,0,.15)}
+#eun-alm .f-vs em{margin-left:auto;font-style:normal;font-size:10.5px;font-weight:700;color:var(--fcrt);background:var(--fcrtb);border-radius:4px;padding:0 5px}
+#eun-alm .f-aside2{display:flex;gap:4px;flex-wrap:wrap}
+#eun-alm .f-af{display:flex;flex-direction:column;gap:4px;min-width:0;margin:0}#eun-alm .f-af .f-in{width:100%}
+#eun-alm .f-af .negt{color:var(--fneg);font-weight:600}
+#eun-alm .f-a2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#eun-alm .f-aco{display:flex;flex-wrap:wrap;align-items:center;gap:3px;border:1px solid var(--fbd);background:#fff;border-radius:8px;padding:6px 8px;cursor:pointer;text-align:left}
+#eun-alm .f-aco:hover{border-color:var(--fb)}#eun-alm .f-aco .f-s{margin-left:auto}
+#eun-alm .f-opb{padding:14px 18px!important}
+@media (max-width:1250px){#eun-alm .f-obody{grid-template-columns:minmax(0,1fr) 260px}#eun-alm .f-fcl.two{grid-template-columns:minmax(270px,30%) minmax(0,1fr)!important}#eun-alm .f-kchips .f-kc:nth-child(n+3){display:none}}
+@media (max-width:1100px){#eun-alm .f-fcl.two{grid-template-columns:1fr}#eun-alm .f-fcl.two .f-col1{display:none}#eun-alm .f-srch{width:220px}#eun-alm .f-app{display:none}}
+`;
+function ensureCss() { if (document.getElementById('eun-alm-css')) { document.getElementById('eun-alm-css').textContent = CSS + GEO_CSS + FIORI_CSS; return; } const s = document.createElement('style'); s.id = 'eun-alm-css'; s.textContent = CSS + GEO_CSS + FIORI_CSS; document.head.appendChild(s); }
 const svg = (d, w = 16) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 
 /* ---------------- liste et fiche ---------------- */
+const segH = () => `<span class="f-seg" role="group">${['list', 'kanban', 'plan'].map(v => `<button type="button" class="${(st.view === 'grid' ? 'list' : st.view) === v ? 'on' : ''}" data-al="view" data-id="${v}" title="${esc(v === 'list' ? L3('Liste', 'List', 'Liste') : v === 'kanban' ? 'Kanban' : L3('Planning', 'Timeline', 'Zeitplan'))}">${svg(v === 'list' ? 'M4 6h16M4 12h16M4 18h16' : v === 'kanban' ? 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z' : 'M4 6h9M7 12h11M5 18h7', 15)}</button>`).join('')}</span>`;
+const viewBar = t => `<div class="f-vbar"><span class="f-tt">${esc(t)} <span class="f-mut">(${rows().length})</span></span><span class="f-sp"></span>${segH()}</div>`;
 function listH() {
-  const L = rows();
+  const L = rows(), two = st.det !== false;
   if (st.sel && !L.some(x => x.id === st.sel)) st.sel = L[0] ? L[0].id : null;
   if (!st.sel && L[0]) st.sel = L[0].id;
-  return `<div class="cs-list" role="listbox" tabindex="0" aria-label="${esc(L3('Sujets', 'Topics', 'Themen'))}"><div class="cs-lh"><b style="color:#0F2A4C">${L.length}</b> ${esc(L3('demande(s)', 'request(s)', 'Anfrage(n)'))}<span style="flex:1"></span>${esc(L3('Trier :', 'Sort:', 'Sortieren:'))}<select data-al-sort aria-label="${esc(L3('Trier', 'Sort', 'Sortieren'))}">${[['last', L3('Activité récente', 'Recent activity', 'Letzte Aktivität')], ['prio', L3('Priorité', 'Priority', 'Priorität')], ['id', L3('Plus récents', 'Newest', 'Neueste')], ['due', L3('Échéance', 'Due date', 'Fälligkeit')]].map(([k, l]) => `<option value="${k}"${st.sort.k === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>${L.map(it => { const c = it.comments[it.comments.length - 1], unread = c && c.by !== meLogin() && !(it.seen || {})[meLogin()]; return `<button type="button" class="cs-card${it.id === st.sel ? ' on' : ''}" role="option" aria-selected="${it.id === st.sel}" data-al="sel" data-id="${it.id}"><div class="p1"><span class="ttl">${esc(it.summary)}</span>${unread ? '<span class="unr" title="' + esc(L3('Nouvelle réponse', 'New reply', 'Neue Antwort')) + '"></span>' : ''}</div><div class="p2"><span>#${it.id}</span><span>${esc(TYPES[it.type] || it.type)}</span><span>${esc(who(it.assigned))}</span>${(it.countries || []).length ? `<span>${esc((it.countries || []).join(', '))}</span>` : ''}</div><div class="p3">${pill(it.status)}${it.prio.startsWith('1') ? `<span class="pp">${esc(L3('Urgent', 'Urgent', 'Dringend'))}</span>` : ''}${myTurn(it) ? `<span class="pt">${esc(L3('Action requise', 'Action required', 'Aktion nötig'))}</span>` : ''}<span class="t">${esc(ago(lastAt(it)))}</span></div></button>`; }).join('') || `<p class="empty">${esc(L3('Aucune demande ne correspond à ces critères.', 'No request matches these filters.', 'Keine Anfragen.'))}</p>`}</div>`;
+  const sortSel = `<select class="f-sel sm" data-al-sort aria-label="${esc(L3('Trier', 'Sort', 'Sortieren'))}">${[['last', L3('Trier : activité récente', 'Sort: recent activity', 'Sortierung: Aktivität')], ['prio', L3('Trier : priorité', 'Sort: priority', 'Sortierung: Priorität')], ['id', L3('Trier : plus récentes', 'Sort: newest', 'Sortierung: neueste')], ['due', L3('Trier : échéance', 'Sort: due date', 'Sortierung: Fälligkeit')]].map(([k, l]) => `<option value="${k}"${st.sort.k === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const head = `<div class="f-th"><span class="c-id">ID</span><span class="c-ti">${esc(L3('Demande', 'Request', 'Anfrage'))}</span><span class="c-co c-x">${esc(L3('Pays', 'Countries', 'Länder'))}</span><span class="c-cs c-x">${esc(L3('Consultant', 'Consultant', 'Berater'))}</span><span class="c-pr c-x">${esc(L3('Priorité', 'Priority', 'Priorität'))}</span><span class="c-np c-x">${esc(L3('Prochain point', 'Next checkpoint', 'Nächster Termin'))}</span><span class="c-du c-x">${esc(L3('Mise en prod', 'Go-live', 'Go-live'))}</span><span class="c-st">${esc(L3('Statut', 'Status', 'Status'))}</span><span class="c-ch"></span></div>`;
+  const body = L.map(it => {
+    const c = it.comments[it.comments.length - 1], unread = c && c.by !== meLogin() && !(it.seen || {})[meLogin()], late = it.estFix && !CLOSED(it.status) && it.estFix < iso(new Date());
+    const co = (it.countries || []);
+    return `<button type="button" class="f-row${it.id === st.sel && two ? ' on' : ''}" role="option" aria-selected="${it.id === st.sel}" data-al="sel" data-id="${it.id}">
+      <span class="c-id">${it.id}</span>
+      <span class="c-ti"><span class="t1">${unread ? `<i class="f-unr" title="${esc(L3('Nouvelle réponse du consultant', 'New reply', 'Neue Antwort'))}"></i>` : ''}${esc(it.summary)}</span><span class="t2">${esc(TYPES[it.type] || it.type)} · ${esc(it.domain || '')}<span class="t2x"> · ${esc(who(it.assigned))}${co.length ? ' · ' + esc(co.join(', ')) : ''}</span></span>${c ? `<span class="t3${CONSULTANTS.some(x => x.id === c.by) ? ' ext' : ''}">${svg('M4 5h16v11H8l-4 4z', 12)}<span><span class="t3n">${esc(who(c.by).split(' ')[0])} :</span> ${esc(c.t.replace(/\s+/g, ' ').slice(0, 140))}</span></span>` : ''}</span>
+      <span class="c-co c-x">${co.length ? co.map(k => `<span class="f-cc">${k}</span>`).join('') : '—'}</span>
+      <span class="c-cs c-x">${av(it.assigned, 24)}<span>${esc(who(it.assigned))}</span></span>
+      <span class="c-pr c-x">${fPrio(it.prio)}</span>
+      <span class="c-np c-x${it.nextPoint && !CLOSED(it.status) && it.nextPoint < iso(new Date()) ? ' neg' : ''}">${it.nextPoint && !CLOSED(it.status) ? `<span>${esc(fDay(it.nextPoint))}</span><small>${esc(relDay(it.nextPoint))}</small>` : '—'}</span>
+      <span class="c-du c-x${late ? ' neg' : ''}">${it.estFix ? esc(dfr(new Date(it.estFix + 'T12:00'))) : '—'}</span>
+      <span class="c-st">${fStatus(it.status)}${myTurn(it) && !CLOSED(it.status) ? `<span class="f-turn">${esc(L3('À vous d’agir', 'Your move', 'Sie sind dran'))}</span>` : `<span class="f-ago">${esc(ago(lastAt(it)))}</span>`}</span>
+      <span class="c-ch">${svg('M9 6l6 6-6 6', 14)}</span></button>`;
+  }).join('');
+  return `<div class="f-list" role="listbox" tabindex="0" aria-label="${esc(L3('Demandes', 'Requests', 'Anfragen'))}">
+    <div class="f-tbar"><span class="f-tt">${esc(L3('Demandes', 'Requests', 'Anfragen'))} <span class="f-mut">(${L.length})</span></span><span class="f-sp"></span>${sortSel}
+    ${segH()}
+    <button type="button" class="f-ib" data-al="csv" title="${esc(L3('Exporter la liste (CSV)', 'Export (CSV)', 'Export (CSV)'))}">${svg('M12 3v12M7 10l5 5 5-5M5 21h14', 15)}</button></div>
+    ${L.length ? head + `<div class="f-rows">${body}</div>` : `<div class="f-empty">${svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5', 28)}<b>${esc(L3('Aucune demande', 'No request', 'Keine Anfrage'))}</b><span>${esc(L3('Modifiez les filtres ou créez une nouvelle demande.', 'Change the filters or create a request.', 'Filter ändern oder Anfrage anlegen.'))}</span></div>`}
+  </div>`;
 }
+const KINDS = () => [['dem', L3('Demande d’action', 'Action request', 'Aktionsanfrage')], ['ret', L3('Retour sur livraison', 'Feedback on delivery', 'Rückmeldung zur Lieferung')], ['q', L3('Question', 'Question', 'Frage')], ['rel', L3('Relance', 'Reminder', 'Erinnerung')], ['val', L3('Validation', 'Approval', 'Freigabe')]];
+const kindL = k => (KINDS().find(x => x[0] === k) || [k, k])[1];
+const ENVB = () => [['2 - Test', 'Test'], ['3 - Formation', 'Train'], ['4 - Production', 'Prod']];
+const envB = e => (ENVB().find(x => x[0] === e) || [e, envS(e)])[1];
+const fDay = d => { const x = new Date(d + 'T12:00'); return isNaN(x) ? '' : x.toLocaleDateString(LG() === 'de' ? 'de-DE' : LG() === 'en' ? 'en-GB' : 'fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); };
+const relDay = d => { const n = Math.round((new Date(d + 'T12:00') - new Date(iso(new Date()) + 'T12:00')) / 864e5); return n === 0 ? L3('aujourd’hui', 'today', 'heute') : n === 1 ? L3('demain', 'tomorrow', 'morgen') : n > 1 ? L3('dans ' + n + ' jours', 'in ' + n + ' days', 'in ' + n + ' Tagen') : L3('dépassé de ' + (-n) + ' j', (-n) + ' days overdue', (-n) + ' T überfällig'); };
+const rpOf = it => { if (!st.rp || st.rp.id !== it.id) st.rp = { id: it.id, kind: 'dem', to: CONSULTANTS.some(c => c.id === it.assigned) ? it.assigned : consultantOf(it), env: '', next: it.nextPoint || '', prod: it.estFix || '' }; return st.rp; };
 const FLOW = ['Demandée', 'En chiffrage', 'Devis à valider', 'En paramétrage', 'En recette', 'En production'];
 function detailH() {
   const it = store().items.find(x => x.id === st.sel);
-  if (!it) return `<div class="cs-det"><p class="empty">${esc(L3('Choisissez une demande dans la liste pour voir l’échange avec le consultant.', 'Pick a topic to see the conversation.', 'Thema auswählen.'))}</p></div>`;
+  if (!it) return `<div class="f-op"><div class="f-empty">${svg('M4 4h16v16H4zM8 9h8M8 13h5', 28)}<b>${esc(L3('Aucune demande sélectionnée', 'No request selected', 'Keine Anfrage gewählt'))}</b><span>${esc(L3('Choisissez une demande dans la liste.', 'Pick a request in the list.', 'Anfrage in der Liste wählen.'))}</span></div></div>`;
   it.seen = it.seen || {}; it.seen[meLogin()] = true;
   const P = people(), opt = (L, cur, f = x => x) => L.map(x => `<option value="${esc(typeof x === 'object' ? x.id : x)}"${String(typeof x === 'object' ? x.id : x) === String(cur) ? ' selected' : ''}>${esc(typeof x === 'object' ? x.nm : f(x))}</option>`).join('');
   const D = k => draftEdits[k] != null ? draftEdits[k] : it[k];
-  const cur = D('status'), ci = FLOW.indexOf(cur);
-  const stepper = `<div class="stp" role="group" aria-label="${esc(L3('Avancement de la demande', 'Progress', 'Fortschritt'))}">${FLOW.map((s, i) => `${i ? `<span class="ln${ci >= i ? ' dn' : ''}"></span>` : ''}<button type="button" class="${ci > i ? 'dn' : ci === i ? 'cu' : ''}" data-al="stepst" data-id="${esc(s)}" title="${esc(L3('Passer à « ', 'Move to “', 'Wechseln zu „') + stL(s) + L3(' »', '”', '“'))}"><i>${ci > i ? '✓' : i + 1}</i>${esc(stL(s))}</button>`).join('')}<span class="alt">${cur === 'En attente' || cur === 'Refusée' ? pill(cur) + `<button type="button" class="btn" data-al="act" data-id="resume">${esc(L3('Reprendre', 'Resume', 'Fortsetzen'))}</button>` : `<button type="button" class="btn" data-al="stepst" data-id="En attente">${esc(L3('Mettre en attente', 'Put on hold', 'Pausieren'))}</button><button type="button" class="btn dn" data-al="stepst" data-id="Refusée">${esc(L3('Abandonner', 'Withdraw', 'Zurückziehen'))}</button>`}</span></div>`;
-  const S0 = depStats(it), ACT = { 'Demandée': [['chiffrage', L3('Demander le chiffrage au consultant', 'Ask the consultant for an estimate', 'Schätzung anfordern'), 1]], 'Devis à valider': [['okdevis', L3('Valider le devis' + (it.effort ? ' (' + it.effort + ' j)' : ''), 'Approve the quote', 'Angebot freigeben'), 1], ['redevis', L3('Demander un nouveau chiffrage', 'Ask for a new estimate', 'Neue Schätzung'), 0]], 'En paramétrage': [['livre', L3('Le consultant a livré en Test : lancer la recette', 'Delivered in Test: start UAT', 'In Test geliefert: Abnahme starten'), 1]], 'En recette': [['golive', L3('Recette OK : passer en production', 'UAT OK: go live', 'Abnahme OK: live'), 1], ['retour', L3('Renvoyer en paramétrage', 'Send back to configuration', 'Zurück in Konfiguration'), 0]] }[cur] || [];
-  const hint = { 'Demandée': L3('La demande n’a pas encore été prise en charge.', 'Not picked up yet.', 'Noch nicht übernommen.'), 'En chiffrage': L3('Le consultant analyse la demande et prépare un chiffrage.', 'The consultant is estimating.', 'Berater schätzt.'), 'Devis à valider': L3('C’est à vous : validez le chiffrage pour lancer le paramétrage.', 'Your move: approve the estimate.', 'Sie sind dran.'), 'En paramétrage': L3('Le consultant paramètre la demande en environnement Projet.', 'The consultant is configuring.', 'Berater konfiguriert.'), 'En recette': L3('C’est à vous : recettez pays par pays, ', 'Your move: test country by country, ', 'Sie sind dran: ') + S0.ok + '/' + S0.tot + L3(' étapes validées', ' steps validated', ' validiert') + (S0.ko ? ', ' + S0.ko + ' KO' : '') + '.', 'En production': L3('La demande est en production.', 'Live.', 'Live.'), 'En attente': L3('Demande en attente.', 'On hold.', 'Pausiert.'), 'Refusée': L3('Demande abandonnée.', 'Withdrawn.', 'Zurückgezogen.') }[cur] || '';
-  const actbar = `<div class="cs-act${RH_TURN(cur) ? ' me' : ''}"><span>${esc(hint)}</span>${ACT.map(([k, l, pr]) => `<button type="button" class="btn${pr ? ' pri' : ''}" data-al="act" data-id="${k}">${esc(l)}</button>`).join('')}</div>`;
-  const tabs = [['conv', L3('Échanges', 'Conversation', 'Austausch') + ' (' + it.comments.length + ')'], ['desc', L3('Expression du besoin', 'Requirement', 'Anforderung')], ['dep', L3('Pays et environnements', 'Countries & environments', 'Länder & Umgebungen') + ' (' + depStats(it).ok + '/' + depStats(it).tot + ')'], ['att', L3('Fichiers', 'Files', 'Dateien') + (it.att.length ? ' (' + it.att.length + ')' : '')], ['lnk', L3('Liens', 'Links', 'Verknüpfungen') + (it.links.length ? ' (' + it.links.length + ')' : '')], ['his', L3('Journal', 'Log', 'Protokoll')]];
+  const cur = D('status'), ci = FLOW.indexOf(cur), S0 = depStats(it), cons = CONSULTANTS.find(c => c.id === it.assigned);
+  const flow = `<div class="f-flow" role="group" aria-label="${esc(L3('Avancement de la demande', 'Progress', 'Fortschritt'))}">${FLOW.map((s, i) => `<button type="button" class="f-step${ci > i ? ' dn' : ci === i ? ' cu' : ''}${ci === i && RH_TURN(s) ? ' me' : ''}" data-al="stepst" data-id="${esc(s)}" title="${esc(L3('Passer à « ', 'Move to “', 'Wechseln zu „') + stL(s) + L3(' »', '”', '“'))}"><i>${ci > i ? svg('M5 12l4 4 10-10', 12) : i + 1}</i><span>${esc(stL(s))}</span></button>`).join('<span class="f-ln"></span>')}</div>`;
+  const ACT = { 'Demandée': [['chiffrage', L3('Demander le chiffrage', 'Ask for an estimate', 'Schätzung anfordern'), 1]], 'Devis à valider': [['okdevis', L3('Valider le devis' + (it.effort ? ' (' + it.effort + ' j)' : ''), 'Approve the quote', 'Angebot freigeben'), 1], ['redevis', L3('Demander un nouveau chiffrage', 'Ask for a new estimate', 'Neue Schätzung'), 0]], 'En paramétrage': [['livre', L3('Livré en Test : lancer la recette', 'Delivered in Test: start UAT', 'Abnahme starten'), 1]], 'En recette': [['golive', L3('Recette OK : passer en production', 'UAT OK: go live', 'Abnahme OK: live'), 1], ['retour', L3('Renvoyer en paramétrage', 'Send back to configuration', 'Zurück in Konfiguration'), 0]] }[cur] || [];
+  const hint = { 'Demandée': L3('La demande n’a pas encore été transmise au consultant pour chiffrage.', 'Not yet sent for estimate.', 'Noch nicht zur Schätzung gesendet.'), 'En chiffrage': L3('Le consultant analyse la demande et prépare un chiffrage.', 'The consultant is estimating.', 'Berater schätzt.'), 'Devis à valider': L3('Action attendue de votre part : valider le chiffrage pour lancer le paramétrage.', 'Your action: approve the estimate.', 'Ihre Aktion: Angebot freigeben.'), 'En paramétrage': L3('Le consultant paramètre la demande dans l’environnement Projet.', 'The consultant is configuring.', 'Berater konfiguriert.'), 'En recette': L3('Action attendue de votre part : recetter pays par pays. ', 'Your action: run UAT per country. ', 'Ihre Aktion: Abnahme je Land. ') + S0.ok + '/' + S0.tot + L3(' étapes validées', ' steps validated', ' validiert') + (S0.ko ? ', ' + S0.ko + ' KO' : '') + '.', 'En production': L3('La demande est en production.', 'Live.', 'Live.'), 'En attente': L3('La demande est en attente.', 'On hold.', 'Pausiert.'), 'Refusée': L3('La demande a été abandonnée.', 'Withdrawn.', 'Zurückgezogen.') }[cur] || '';
+  const kind = RH_TURN(cur) ? 'warn' : cur === 'En production' ? 'ok' : cur === 'Refusée' ? 'neg' : 'info';
+  const strip = `<div class="f-strip ${kind}"><span class="f-si">${svg(kind === 'warn' ? 'M12 3l9 16H3zM12 10v4M12 17h.01' : kind === 'ok' ? 'M5 12l4 4 10-10' : 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01', 16)}</span><span class="f-st">${esc(hint)}</span>${ACT.map(([k, l, pr]) => `<button type="button" class="f-btn${pr ? ' emph' : ''}" data-al="act" data-id="${k}">${esc(l)}</button>`).join('')}</div>`;
+  const side = cur === 'En attente' || cur === 'Refusée' ? `<button type="button" class="f-btn ghost" data-al="act" data-id="resume">${esc(L3('Reprendre', 'Resume', 'Fortsetzen'))}</button>` : `<button type="button" class="f-btn ghost" data-al="stepst" data-id="En attente">${esc(L3('Mettre en attente', 'Put on hold', 'Pausieren'))}</button><button type="button" class="f-btn ghost neg" data-al="stepst" data-id="Refusée">${esc(L3('Abandonner', 'Withdraw', 'Zurückziehen'))}</button>`;
+  const facets = `<div class="f-facets">
+    <div class="f-fc"><span class="f-lb">${esc(L3('Statut', 'Status', 'Status'))}</span>${fStatus(cur, true)}</div>
+    <div class="f-fc"><span class="f-lb">${esc(L3('Consultant', 'Consultant', 'Berater'))}</span><span class="f-who">${av(it.assigned, 30)}<span><span class="f-v">${esc(who(it.assigned))}</span><span class="f-s">${esc(cons ? cons.org : '')}</span></span></span></div>
+    <div class="f-fc"><span class="f-lb">${esc(L3('Priorité', 'Priority', 'Priorität'))}</span>${fPrio(it.prio)}</div>
+    <div class="f-fc"><span class="f-lb">${esc(L3('Charge chiffrée', 'Estimate', 'Aufwand'))}</span><span class="f-num">${it.effort ? esc(String(it.effort).replace('.', ',')) + '<small> j</small>' : '—'}</span></div>
+    <div class="f-fc"><span class="f-lb">${esc(L3('Prochain point', 'Next checkpoint', 'Nächster Termin'))}</span><span class="f-v${it.nextPoint && !CLOSED(cur) && it.nextPoint < iso(new Date()) ? ' neg' : ''}">${it.nextPoint ? esc(fDay(it.nextPoint)) : '—'}</span><span class="f-s">${esc(it.nextPoint ? relDay(it.nextPoint) : L3('à planifier', 'to schedule', 'planen'))}</span></div>
+    <div class="f-fc"><span class="f-lb">${esc(L3('Mise en prod souhaitée', 'Desired go-live', 'Gewünschter Go-live'))}</span><span class="f-v${it.estFix && !CLOSED(cur) && it.estFix < iso(new Date()) ? ' neg' : ''}">${it.estFix ? esc(dfr(new Date(it.estFix + 'T12:00'))) : '—'}</span><span class="f-s">${esc(it.release ? L3('Version ', 'Release ', 'Release ') + it.release : '')}</span></div>
+    <div class="f-fc"><span class="f-lb">${esc(L3('Pays', 'Countries', 'Länder'))}</span><span class="f-v">${coBadges(it) || '—'}</span></div>
+    <div class="f-fc w"><span class="f-lb">${esc(L3('Avancement', 'Progress', 'Fortschritt'))}</span><span class="f-prog"><i style="width:${Math.max(0, Math.min(100, +it.progress || 0))}%"></i></span><span class="f-s">${+it.progress || 0} % · ${S0.ok}/${S0.tot} ${esc(L3('étapes pays validées', 'country steps validated', 'Schritte validiert'))}</span></div>
+  </div>`;
+  const tabs = [['conv', L3('Échanges', 'Conversation', 'Austausch'), it.comments.length], ['gen', L3('Informations générales', 'General information', 'Allgemein')], ['desc', L3('Expression du besoin', 'Requirement', 'Anforderung')], ['dep', L3('Pays et environnements', 'Countries & environments', 'Länder & Umgebungen'), S0.ok + '/' + S0.tot], ['att', L3('Fichiers', 'Files', 'Dateien'), it.att.length || ''], ['lnk', L3('Liens', 'Links', 'Verknüpfungen'), it.links.length || ''], ['his', L3('Journal', 'Log', 'Protokoll')]];
   if (!tabs.some(t => t[0] === st.tab)) st.tab = 'conv';
   let pane = '', comp = '';
-  if (st.tab === 'conv' && !st.chat) { const lc = it.comments[it.comments.length - 1]; pane = `<div class="chat-off"><div><b>${it.comments.length} ${esc(L3('message(s)', 'message(s)', 'Nachricht(en)'))}</b>${lc ? ` · ${esc(L3('dernier de ', 'last from ', 'zuletzt von ') + who(lc.by) + ', ' + ago(+new Date(lc.at)))}<p>${esc(lc.t.replace(/\s+/g, ' ').slice(0, 220))}</p>` : ''}</div><button type="button" class="btn pri" data-al="chat">${esc(L3('Ouvrir la messagerie', 'Open messages', 'Nachrichten öffnen'))}</button></div>`; }
-  if (st.tab === 'conv' && st.chat) {
-    const ev = it.comments.map(c => ({ at: +new Date(c.at), h: (() => { const me = c.by === meLogin() || !CONSULTANTS.some(x => x.id === c.by) && c.by === meLogin(); const mine = !CONSULTANTS.some(x => x.id === c.by); return `<div class="msg${mine ? ' me' : ''}">${av(c.by, 34)}<div><div class="mh"><b>${esc(who(c.by))}</b> · ${esc(fmtDT(c.at))}</div><div class="bb">${esc(c.t)}</div>${(c.files || []).length ? `<div class="mh" style="margin-top:4px">📎 ${c.files.map(esc).join(', ')}</div>` : ''}</div></div>`; })() }))
-      .concat(it.hist.filter(h => /Statut|Status|Création|Created|Angelegt/.test(h.t)).map(h => ({ at: +new Date(h.at), h: `<div class="sysm">${esc(h.by)} · ${esc(h.t)} · ${esc(fmtDT(h.at))}</div>` }))).sort((a, b) => a.at - b.at);
-    pane = `<div class="chat-hd"><b>${esc(L3('Messagerie avec ', 'Messages with ', 'Nachrichten mit ') + who(consultantOf(it)))}</b><button type="button" class="btn" data-al="chat" title="${esc(L3('Masquer la messagerie', 'Hide messages', 'Ausblenden'))}">▴ ${esc(L3('Masquer', 'Hide', 'Ausblenden'))}</button></div><div class="chat">${ev.map(e => e.h).join('') || `<p class="empty">${esc(L3('Aucun échange pour l’instant : écrivez au consultant ci-dessous.', 'No messages yet.', 'Noch keine Nachrichten.'))}</p>`}</div>`;
-    const QR = [L3('Pouvez-vous chiffrer la charge et proposer une date de livraison en Test ?', 'Could you estimate effort and a Test delivery date?', 'Bitte Aufwand und Termin schätzen.'), L3('Pouvez-vous prévoir une variante pour les autres pays du périmètre ?', 'Could you plan a variant for the other countries?', 'Variante für andere Länder?'), L3('Je lance la recette en Test aujourd’hui.', 'I start UAT in Test today.', 'Ich starte heute die Abnahme.'), L3('Pouvez-vous mettre à jour le classeur de paramétrage ?', 'Could you update the configuration workbook?', 'Bitte Konfigurationsmappe aktualisieren.')];
-    comp = `<div class="comp${st.draft ? ' has' : ''}"><textarea data-al-draft placeholder="${esc(L3('Écrire à ', 'Write to ', 'Schreiben an ') + who(consultantOf(it)) + '…')}">${esc(st.draft)}</textarea><div class="qs">${QR.map(q => `<button type="button" class="q" data-al="quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div><div class="row"><span style="flex:1"></span><label class="at"><input type="file" data-alup multiple hidden>📎 ${esc(L3('Joindre', 'Attach', 'Anhängen'))}</label><small style="color:#94A3B8">Ctrl + Entrée</small><button type="button" class="btn pri" data-al="postc">${esc(L3('Envoyer', 'Send', 'Senden'))}</button></div></div>`;
+  if (st.tab === 'conv') {
+    const ev = it.comments.map(c => { const ext = CONSULTANTS.find(x => x.id === c.by); const tags = [c.kind ? `<span class="f-tag k">${esc(kindL(c.kind))}</span>` : '', c.env ? `<span class="f-tag e">${svg('M4 5h16v11H4zM12 16v4M8 20h8', 12)} ${esc(envB(c.env))}</span>` : '', c.next ? `<span class="f-tag">${svg('M4 6h16v14H4zM4 10h16M9 3v5M15 3v5', 12)} ${esc(L3('Prochain point ', 'Next checkpoint ', 'Nächster Termin ') + dfr(new Date(c.next + 'T12:00')))}</span>` : '', c.prod ? `<span class="f-tag p">${svg('M5 12l4 4 10-10', 12)} ${esc(L3('Mise en prod ', 'Go-live ', 'Go-live ') + dfr(new Date(c.prod + 'T12:00')))}</span>` : ''].join('');
+      return { at: +new Date(c.at), h: `<div class="f-msg${ext ? ' ext' : ' me'}">${av(c.by, 36)}<div class="f-mb"><div class="f-fh"><span class="f-v">${esc(who(c.by))}</span>${c.to ? `<span class="f-s">→ ${esc(who(c.to))}</span>` : ''}<span class="f-s">${esc(ext ? ext.org : L3('Équipe RH', 'HR team', 'HR-Team'))}</span><span class="f-sp"></span><span class="f-s">${esc(fmtDT(c.at))}</span></div>${tags ? `<div class="f-tags">${tags}</div>` : ''}<div class="f-ft">${esc(c.t)}</div>${(c.files || []).length ? `<div class="f-s">${svg('M21 12l-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8', 13)} ${c.files.map(esc).join(', ')}</div>` : ''}</div></div>` }; })
+      .concat(it.hist.filter(h => /Statut|Status|Création|Created|Angelegt/.test(h.t)).map(h => ({ at: +new Date(h.at), h: `<div class="f-sys"><span>${esc(h.t)} · ${esc(h.by)} · ${esc(fmtDT(h.at))}</span></div>` }))).sort((a, b) => a.at - b.at);
+    const lastC = it.comments.slice().reverse().find(c => CONSULTANTS.some(x => x.id === c.by));
+    const head = `<div class="f-sh"><span class="f-tt">${esc(L3('Conversation sur la demande', 'Conversation on this request', 'Unterhaltung'))} <span class="f-mut">(${it.comments.length})</span></span><span class="f-sp"></span>${lastC ? `<span class="f-s">${esc(L3('Dernière réponse consultant : ', 'Last consultant reply: ', 'Letzte Antwort: ') + ago(+new Date(lastC.at)))}</span>` : ''}<button type="button" class="f-btn ghost" data-al="chat" title="${esc(st.chat ? L3('Réduire la conversation', 'Collapse', 'Einklappen') : L3('Afficher toute la conversation', 'Show all', 'Alles anzeigen'))}">${svg(st.chat ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6', 14)} ${esc(st.chat ? L3('Réduire', 'Collapse', 'Einklappen') : L3('Tout afficher', 'Show all', 'Alles'))}</button></div>`;
+    const shown = st.chat ? ev : ev.filter(e => !/f-sys/.test(e.h)).slice(-2);
+    pane = `<div class="f-sect">${head}${!st.chat && it.comments.length > 2 ? `<button type="button" class="f-more" data-al="chat">${esc(L3('Voir les ', 'See the ', 'Die ') + (it.comments.length - 2) + L3(' messages précédents', ' earlier messages', ' früheren Nachrichten'))}</button>` : ''}<div class="f-feedl">${shown.map(e => e.h).join('') || `<p class="f-mut">${esc(L3('Aucun échange pour l’instant : écrivez au consultant ci-dessous.', 'No messages yet.', 'Noch keine Nachrichten.'))}</p>`}</div></div>`;
+    const R0 = rpOf(it), CO = CONSULTANTS, QR = [L3('Pouvez-vous chiffrer la charge et proposer une date de livraison ?', 'Could you estimate effort and a delivery date?', 'Bitte Aufwand und Termin schätzen.'), L3('Pouvez-vous livrer la correction dans l’environnement indiqué ?', 'Could you deliver in the selected environment?', 'Bitte in der Umgebung liefern.'), L3('La recette est OK de notre côté, vous pouvez préparer la mise en production.', 'UAT is OK, you can prepare go-live.', 'Abnahme OK.'), L3('Pouvez-vous mettre à jour le classeur de paramétrage ?', 'Could you update the configuration workbook?', 'Bitte Konfigurationsmappe aktualisieren.')];
+    pane += `<div class="f-reply${st.draft ? ' has' : ''}"><div class="f-rh">${av(meLogin(), 28)}<span class="f-tt">${esc(L3('Répondre sur la demande ', 'Reply on request ', 'Antworten auf Anfrage ') + it.id)}</span></div>
+      <div class="f-rg">
+        <label class="f-fld"><span class="f-lb">${esc(L3('Type de message', 'Message type', 'Nachrichtentyp'))}</span><select class="f-in" data-alrp="kind">${KINDS().map(([k, l]) => `<option value="${k}"${R0.kind === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label class="f-fld"><span class="f-lb">${esc(L3('Consultant destinataire', 'Consultant', 'Berater'))}</span><select class="f-in" data-alrp="to">${CO.map(c => `<option value="${c.id}"${R0.to === c.id ? ' selected' : ''}>${esc(c.nm)}</option>`).join('')}</select></label>
+        <div class="f-fld"><span class="f-lb">${esc(L3('Environnement où agir', 'Target environment', 'Zielumgebung'))}</span><span class="f-envs" role="group">${ENVB().map(([k, l]) => `<button type="button" class="${R0.env === k ? 'on' : ''}" data-al="rpenv" data-id="${esc(k)}" aria-pressed="${R0.env === k}">${esc(l)}</button>`).join('')}</span></div>
+        <label class="f-fld"><span class="f-lb">${esc(L3('Prochain point', 'Next checkpoint', 'Nächster Termin'))}</span><input class="f-in" type="date" data-alrp="next" value="${esc(R0.next)}"></label>
+        <label class="f-fld"><span class="f-lb">${esc(L3('Mise en prod souhaitée', 'Desired go-live', 'Gewünschter Go-live'))}</span><input class="f-in" type="date" data-alrp="prod" value="${esc(R0.prod)}"></label>
+      </div>
+      <div class="f-cbox"><textarea data-al-draft placeholder="${esc(L3('Votre message à ', 'Your message to ', 'Ihre Nachricht an ') + who(R0.to) + '…')}">${esc(st.draft)}</textarea><div class="qs">${QR.map(q => `<button type="button" class="q" data-al="quick" data-id="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>
+      <div class="f-crow"><label class="f-btn ghost">${svg('M21 12l-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8', 14)} ${esc(L3('Joindre un fichier', 'Attach', 'Anhängen'))}<input type="file" data-alup multiple hidden></label><span class="f-sp"></span><span class="f-s">${esc(R0.env ? L3('Action demandée en ', 'Action in ', 'Aktion in ') + envB(R0.env) + ' · ' : '')}Ctrl + Entrée</span><button type="button" class="f-btn emph" data-al="postc">${svg('M4 12l16-8-6 16-3-7z', 14)} ${esc(L3('Envoyer à ', 'Send to ', 'Senden an ') + who(R0.to).split(' ')[0])}</button></div></div>`;
+  }
+  if (st.tab === 'gen') {
+    const F = (k, l, c) => `<label class="f-fld"><span class="f-lb">${esc(l)}</span>${c}</label>`, sel = (k, inner) => `<select class="f-in" data-alv="${k}">${inner}</select>`;
+    pane = `<div class="f-form">
+      <div class="f-grp"><div class="f-gt">${esc(L3('Affectation', 'Assignment', 'Zuordnung'))}</div>${F('type', L3('Type de demande', 'Request type', 'Anfragetyp'), sel('type', Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${D('type') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')))}${F('assigned', L3('Consultant', 'Consultant', 'Berater'), sel('assigned', opt(P.map(p => ({ id: p.id, nm: p.nm.replace(/\s*\(.*\)$/, '') })), D('assigned'))))}${F('prio', L3('Priorité', 'Priority', 'Priorität'), sel('prio', opt(PRIO, D('prio'))))}${F('release', L3('Version cible', 'Target release', 'Zielrelease'), sel('release', '<option value="">—</option>' + opt(RELEASES, D('release'))))}</div>
+      <div class="f-grp"><div class="f-gt">${esc(L3('Périmètre SAP SuccessFactors', 'SAP SuccessFactors scope', 'SAP-SF-Umfang'))}</div>${F('domain', L3('Module', 'Module', 'Modul'), sel('domain', opt(DOMAINS, D('domain'))))}${F('tool', L3('Composant', 'Component', 'Komponente'), sel('tool', opt(TOOLS, D('tool'))))}${F('obj', L3('Objet concerné', 'Object', 'Objekt'), sel('obj', '<option value="">—</option>' + opt(OBJS, D('obj'))))}${F('trig', L3('Déclencheur', 'Trigger', 'Auslöser'), sel('trig', '<option value="">—</option>' + opt(TRIGS, D('trig'))))}</div>
+      <div class="f-grp"><div class="f-gt">${esc(L3('Charge et planning', 'Effort and schedule', 'Aufwand und Planung'))}</div>${F('effort', L3('Charge chiffrée (jours)', 'Estimated effort (days)', 'Aufwand (Tage)'), `<input class="f-in" type="number" min="0" step="0.5" data-alv="effort" value="${esc(D('effort') ?? '')}" placeholder="—">`)}${F('start', L3('Début du paramétrage', 'Configuration start', 'Beginn'), `<input class="f-in" type="date" data-alv="start" value="${esc(D('start') || '')}">`)}${F('nextPoint', L3('Prochain point', 'Next checkpoint', 'Nächster Termin'), `<input class="f-in" type="date" data-alv="nextPoint" value="${esc(D('nextPoint') || '')}">`)}${F('estFix', L3('Mise en prod souhaitée', 'Desired go-live', 'Gewünschter Go-live'), `<input class="f-in" type="date" data-alv="estFix" value="${esc(D('estFix') || '')}">`)}${F('progress', L3('Avancement (%)', 'Progress (%)', 'Fortschritt (%)'), `<input class="f-in" type="number" min="0" max="100" step="5" data-alv="progress" value="${esc(D('progress') || 0)}">`)}</div>
+      <div class="f-grp"><div class="f-gt">${esc(L3('Origine', 'Origin', 'Herkunft'))}</div><div class="f-fld"><span class="f-lb">${esc(L3('Demandée par', 'Requested by', 'Angefragt von'))}</span><span class="f-v">${esc(who(it.detectedBy))}</span></div><div class="f-fld"><span class="f-lb">${esc(L3('Créée le', 'Created on', 'Angelegt am'))}</span><span class="f-v">${esc(cellVal(it, 'detected'))}</span></div><div class="f-fld"><span class="f-lb">${esc(L3('Projet', 'Project', 'Projekt'))}</span><span class="f-v">${esc(String(it.project || '').replace(/_/g, ' '))}</span></div></div>
+    </div>`;
   }
   if (st.tab === 'desc') pane = `<div class="spec"><label>${esc(L3('Besoin métier', 'Business need', 'Fachlicher Bedarf'))}<small>${esc(L3('Pourquoi cette évolution, pour qui, quel problème elle règle', 'Why, for whom, which problem', 'Warum, für wen'))}</small><textarea data-alv="desc">${esc(D('desc'))}</textarea></label><label>${esc(it.type === 'br' ? L3('Règle attendue (si… alors…)', 'Expected rule (if… then…)', 'Erwartete Regel') : L3('Fonctionnement attendu', 'Expected behaviour', 'Erwartetes Verhalten'))}<small>${esc(L3('Conditions, actions, exceptions, différences selon le pays', 'Conditions, actions, exceptions, country differences', 'Bedingungen, Aktionen'))}</small><textarea data-alv="regle">${esc(D('regle') || '')}</textarea></label><label>${esc(L3('Critères d’acceptation', 'Acceptance criteria', 'Abnahmekriterien'))}<small>${esc(L3('Ce que la recette doit constater pour valider', 'What UAT must observe', 'Was die Abnahme prüft'))}</small><textarea data-alv="crit">${esc(D('crit') || '')}</textarea></label></div><p style="color:#64748B;font-size:12.5px">${esc(L3('Demande créée par ', 'Requested by ', 'Angefragt von ') + who(it.detectedBy) + L3(' le ', ' on ', ' am ') + cellVal(it, 'detected') + ' · ' + L3('pays : ', 'countries: ', 'Länder: ') + ((it.countries || []).join(', ') || '—'))}</p>`;
   if (st.tab === 'dep') pane = depH(it);
   if (st.tab === 'att') pane = `<label class="drop" data-aldrop><input type="file" data-alup multiple hidden>⤒ ${esc(L3('Déposez ici vos résultats de tests, captures ou classeurs de paramétrage (1,5 Mo max.), ou cliquez pour choisir', 'Drop test results, screenshots or config workbooks here (1.5 MB max), or click', 'Dateien hier ablegen (max. 1,5 MB)'))}</label><div class="files">${it.att.map(f => `<div class="file"><b title="${esc(f.name)}">📄 ${esc(f.name)}</b><small>${(f.size / 1024).toFixed(0)} Ko · ${esc(who(f.by))} · ${esc(fmtDT(f.at))}</small><div><button type="button" class="lk" data-al="fdl" data-id="${f.id}">${esc(L3('Télécharger', 'Download', 'Herunterladen'))}</button><button type="button" class="lk dn" data-al="fdel" data-id="${f.id}">${esc(L3('Supprimer', 'Delete', 'Löschen'))}</button></div></div>`).join('')}</div>`;
   if (st.tab === 'lnk') { const tk = (DB().desk && DB().desk.tickets) || [], T = store().tests; pane = `<div style="display:flex;gap:8px;margin-bottom:10px"><select data-al-link class="btn" style="flex:1;font-weight:400"><option value="">${esc(L3('Relier à un ticket SIRH, un cas de test ou une autre demande…', 'Link to a ticket, test or topic…', 'Verknüpfen mit…'))}</option><optgroup label="${esc(L3('Tickets SIRH', 'HRIS tickets', 'HRIS-Tickets'))}">${tk.slice(0, 80).map(x => `<option value="tk:${esc(x.num)}">${esc(x.num + ' · ' + x.short)}</option>`).join('')}</optgroup><optgroup label="${esc(L3('Recette', 'Testing', 'Abnahme'))}">${T.map(x => `<option value="tc:${esc(x.id)}">${esc(x.id + ' · ' + x.name)}</option>`).join('')}</optgroup><optgroup label="${esc(L3('Demandes', 'Requests', 'Anfragen'))}">${store().items.filter(x => x.id !== it.id).map(x => `<option value="it:${x.id}">${esc('#' + x.id + ' · ' + TYPES[x.type] + ' · ' + x.summary)}</option>`).join('')}</optgroup></select><button type="button" class="btn pri" data-al="addlink">${esc(L3('Relier', 'Link', 'Verknüpfen'))}</button></div><ul class="links" style="list-style:none;margin:0;padding:0">${it.links.map((l, i) => { const [k, v] = l.split(':'), T2 = store().items.find(x => String(x.id) === v); return `<li>🔗 <span style="flex:1">${esc(k === 'tk' ? L3('Ticket SIRH ', 'HRIS ticket ', 'HRIS-Ticket ') + v : k === 'tc' ? L3('Cas de test ', 'Test case ', 'Testfall ') + v + ' · ' + ((T.find(x => x.id === v) || {}).name || '') : '#' + v + (T2 ? ' · ' + T2.summary : ''))}</span>${k === 'it' ? `<button type="button" class="lk" data-al="goto" data-id="${esc(v)}">${esc(L3('Ouvrir', 'Open', 'Öffnen'))}</button>` : ''}<button type="button" class="lk dn" data-al="unlink" data-id="${i}">${esc(L3('Retirer', 'Remove', 'Entfernen'))}</button></li>`; }).join('') || `<p class="empty">${esc(L3('Aucun lien.', 'No links.', 'Keine Verknüpfungen.'))}</p>`}</ul>`; }
   if (st.tab === 'his') pane = `<ul class="tl">${it.hist.slice().reverse().map(h => `<li><small>${esc(fmtDT(h.at))}</small><b>${esc(h.by)}</b><span>${esc(h.t)}</span></li>`).join('')}</ul>`;
-  const meta = [['assigned', L3('Consultant', 'Consultant', 'Berater'), `<select data-alv="assigned">${opt(P.map(p => ({ id: p.id, nm: p.nm.replace(/\s*\(.*\)$/, '') })), D('assigned'))}</select>`], ['type', L3('Type de demande', 'Request type', 'Anfragetyp'), `<select data-alv="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${D('type') === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`], ['prio', L3('Priorité', 'Priority', 'Priorität'), `<select data-alv="prio">${opt(PRIO, D('prio'))}</select>`], ['domain', L3('Module SAP SF', 'SAP SF module', 'SAP-SF-Modul'), `<select data-alv="domain">${opt(DOMAINS, D('domain'))}</select>`], ['tool', L3('Composant', 'Component', 'Komponente'), `<select data-alv="tool">${opt(TOOLS, D('tool'))}</select>`], ['obj', L3('Objet concerné', 'Object', 'Objekt'), `<select data-alv="obj"><option value="">—</option>${opt(OBJS, D('obj'))}</select>`], ['trig', L3('Déclencheur', 'Trigger', 'Auslöser'), `<select data-alv="trig"><option value="">—</option>${opt(TRIGS, D('trig'))}</select>`], ['effort', L3('Charge chiffrée (jours)', 'Estimated effort (days)', 'Aufwand (Tage)'), `<input type="number" min="0" step="0.5" data-alv="effort" value="${esc(D('effort') ?? '')}" placeholder="—">`], ['release', L3('Version cible', 'Target release', 'Zielrelease'), `<select data-alv="release"><option value="">—</option>${opt(RELEASES, D('release'))}</select>`], ['estFix', L3('Échéance souhaitée', 'Desired date', 'Wunschtermin'), `<input type="date" data-alv="estFix" value="${esc(D('estFix') || '')}">`], ['start', L3('Début du paramétrage', 'Configuration start', 'Beginn'), `<input type="date" data-alv="start" value="${esc(D('start') || '')}">`], ['progress', L3('Avancement (%)', 'Progress (%)', 'Fortschritt (%)'), `<input type="number" min="0" max="100" step="5" data-alv="progress" value="${esc(D('progress') || 0)}">`]];
   const dirty = Object.keys(draftEdits).length;
-  return `<div class="cs-det"><div class="cs-dh"><div class="top"><b style="color:#0F2A4C">#${it.id}</b>${typeTag(it.type)}${pill(it.status)}${(it.countries || []).length ? '<span>' + coBadges(it) + '</span>' : ''}<span class="sp"></span><button type="button" class="cs-ic" data-al="mail" title="${esc(L3('Envoyer par e-mail', 'Email', 'E-Mail'))}">${svg('M3 6h18v12H3zM3 6l9 7 9-7')}</button><button type="button" class="cs-ic" data-al="del" title="${esc(L3('Supprimer', 'Delete', 'Löschen'))}">${svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}</button><button type="button" class="btn${dirty ? ' pri' : ''}" data-al="savei">${esc(dirty ? L3('Enregistrer les modifications', 'Save changes', 'Änderungen speichern') : L3('Enregistré', 'Saved', 'Gespeichert'))}</button><button type="button" class="cs-ic cs-x" data-al="closedet" title="${esc(L3('Fermer la demande', 'Close request', 'Anfrage schließen'))}" aria-label="${esc(L3('Fermer la demande', 'Close request', 'Anfrage schließen'))}">✕</button></div>
-  <input class="ttl" data-alv="summary" value="${esc(D('summary'))}" aria-label="${esc(L3('Demande', 'Request', 'Anfrage'))}">${stepper}${actbar}</div>
-  <div class="cs-meta">${meta.map(([k, l, c]) => `<label>${esc(l)}${c}</label>`).join('')}</div>
-  <div class="cs-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="${st.tab === k ? 'on' : ''}" data-al="tab" data-id="${k}">${esc(l)}</button>`).join('')}${st.tab === 'conv' && !st.chat ? `<button type="button" class="cs-chatbtn" data-al="chat" aria-expanded="${st.chat}" title="${esc(st.chat ? L3('Réduire la messagerie', 'Collapse messages', 'Nachrichten einklappen') : L3('Ouvrir la messagerie', 'Open messages', 'Nachrichten öffnen'))}">${st.chat ? '▴ ' + esc(L3('Réduire la messagerie', 'Collapse messages', 'Einklappen')) : '▾ ' + esc(L3('Ouvrir la messagerie', 'Open messages', 'Öffnen'))}</button>` : ''}</div>
-  <div class="cs-pane">${pane}</div>${comp}</div>`;
+  const vflow = `<div class="f-vflow">${FLOW.map((s2, i) => `<button type="button" class="f-vs${ci > i ? ' dn' : ci === i ? ' cu' : ''}${ci === i && RH_TURN(s2) ? ' me' : ''}" data-al="stepst" data-id="${esc(s2)}" title="${esc(L3('Passer à « ', 'Move to “', 'Wechseln zu „') + stL(s2) + L3(' »', '”', '“'))}"><i>${ci > i ? svg('M5 12l4 4 10-10', 11) : i + 1}</i><span>${esc(stL(s2))}</span>${RH_TURN(s2) ? `<em>${esc(L3('RH', 'HR', 'HR'))}</em>` : ''}</button>`).join('')}</div>`;
+  const SF = (l, c, x) => `<label class="f-af"><span class="f-lb">${esc(l)}</span>${c}${x || ''}</label>`;
+  const aside = `<aside class="f-aside" aria-label="${esc(L3('Gestion du ticket', 'Ticket management', 'Ticketverwaltung'))}">
+    <div class="f-ab"><div class="f-at">${esc(L3('Gestion du ticket', 'Ticket management', 'Ticketverwaltung'))}</div>
+      <div class="f-ast">${fStatus(cur, true)}${RH_TURN(cur) ? `<span class="f-turn">${esc(L3('À vous d’agir', 'Your move', 'Sie sind dran'))}</span>` : ''}</div>
+      <div class="f-ahint ${kind}">${esc(hint)}</div>
+      ${ACT.length ? `<div class="f-aact">${ACT.map(([k, l, pr]) => `<button type="button" class="f-btn${pr ? ' emph' : ''}" data-al="act" data-id="${k}">${esc(l)}</button>`).join('')}</div>` : ''}
+    </div>
+    <div class="f-ab"><div class="f-at">${esc(L3('Étapes', 'Steps', 'Schritte'))}</div>${vflow}<div class="f-aside2">${side}</div></div>
+    <div class="f-ab"><div class="f-at">${esc(L3('Suivi', 'Tracking', 'Nachverfolgung'))}</div>
+      ${SF(L3('Consultant en charge', 'Assigned consultant', 'Zuständiger Berater'), `<select class="f-in" data-alv="assigned">${opt(P.map(p => ({ id: p.id, nm: p.nm.replace(/\s*\(.*\)$/, '') })), D('assigned'))}</select>`)}
+      ${SF(L3('Priorité', 'Priority', 'Priorität'), `<select class="f-in" data-alv="prio">${opt(PRIO, D('prio'))}</select>`)}
+      ${SF(L3('Prochain point', 'Next checkpoint', 'Nächster Termin'), `<input class="f-in" type="date" data-alv="nextPoint" value="${esc(D('nextPoint') || '')}">`, D('nextPoint') ? `<span class="f-s${D('nextPoint') < iso(new Date()) && !CLOSED(cur) ? ' negt' : ''}">${esc(relDay(D('nextPoint')))}</span>` : '')}
+      ${SF(L3('Mise en prod souhaitée', 'Desired go-live', 'Gewünschter Go-live'), `<input class="f-in" type="date" data-alv="estFix" value="${esc(D('estFix') || '')}">`, D('estFix') ? `<span class="f-s">${esc(relDay(D('estFix')))}</span>` : '')}
+      <div class="f-a2">${SF(L3('Version cible', 'Release', 'Release'), `<select class="f-in" data-alv="release"><option value="">—</option>${opt(RELEASES, D('release'))}</select>`)}${SF(L3('Charge (j)', 'Effort (d)', 'Aufwand (T)'), `<input class="f-in" type="number" min="0" step="0.5" data-alv="effort" value="${esc(D('effort') ?? '')}" placeholder="—">`)}</div>
+      <div class="f-af"><span class="f-lb">${esc(L3('Pays et environnements', 'Countries & environments', 'Länder & Umgebungen'))}</span><button type="button" class="f-aco" data-al="tab" data-id="dep">${coBadges(it) || '—'}<span class="f-s">${S0.ok}/${S0.tot} ${esc(L3('validées', 'validated', 'validiert'))}</span></button></div>
+      <div class="f-af"><span class="f-lb">${esc(L3('Avancement', 'Progress', 'Fortschritt'))} · ${+it.progress || 0} %</span><span class="f-prog"><i style="width:${Math.max(0, Math.min(100, +it.progress || 0))}%"></i></span></div>
+    </div></aside>`;
+  return `<div class="f-op">
+    <div class="f-oph">
+      <div class="f-opt"><div class="f-opn"><span class="f-crumb">${esc(L3('Demande', 'Request', 'Anfrage'))} ${it.id} · ${esc(TYPES[it.type] || it.type)} · ${esc(it.domain || '')}</span><input class="f-title" data-alv="summary" value="${esc(D('summary'))}" aria-label="${esc(L3('Intitulé de la demande', 'Request title', 'Titel'))}"></div>
+        <div class="f-opa">${st.tab === 'conv' ? `<button type="button" class="f-btn" data-al="goreply">${svg('M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-1', 14)} ${esc(L3('Répondre', 'Reply', 'Antworten'))}</button>` : ''}<button type="button" class="f-btn${dirty ? ' emph' : ''}" data-al="savei"${dirty ? '' : ' disabled'}>${esc(dirty ? L3('Enregistrer', 'Save', 'Speichern') : L3('Enregistré', 'Saved', 'Gespeichert'))}</button><button type="button" class="f-ib" data-al="mail" title="${esc(L3('Envoyer par e-mail', 'Email', 'E-Mail'))}">${svg('M3 6h18v12H3zM3 6l9 7 9-7', 16)}</button><button type="button" class="f-ib" data-al="del" title="${esc(L3('Supprimer la demande', 'Delete', 'Löschen'))}">${svg('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', 16)}</button><span class="f-vsep"></span><button type="button" class="f-ib" data-al="closedet" title="${esc(L3('Fermer', 'Close', 'Schließen'))}" aria-label="${esc(L3('Fermer', 'Close', 'Schließen'))}">${svg('M6 6l12 12M18 6L6 18', 16)}</button></div></div>
+    </div>
+    <div class="f-itb sub" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-al="tab" data-id="${k}">${esc(l)}${n !== undefined && n !== '' ? `<span class="f-cnt">${esc(String(n))}</span>` : ''}</button>`).join('')}</div>
+    <div class="f-obody"><div class="f-opsc"><div class="f-opb">${pane}</div></div>${aside}</div>
+  </div>`;
 }
 function kanbanH() {
   const L = rows(), cols = STATUS.filter(s => st.closed || !CLOSED(s));
@@ -524,7 +919,7 @@ function testsH() {
 function dashH() {
   const I = store().items.filter(x => x.project === store().project), open = I.filter(x => !CLOSED(x.status));
   const by = (f, L) => { const m = {}; L.forEach(x => { const k = f(x); m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
-  const bars = (E2, col, unit) => { const mx = Math.max(1, ...E2.map(e => e[1])); return E2.map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><i style="width:${v / mx * 100}%;background:${col ? col(k) : '#0E7C86'}"></i><b>${v}${unit || ''}</b></div>`).join('') || '<p>—</p>'; };
+  const bars = (E2, col, unit) => { const mx = Math.max(1, ...E2.map(e => e[1])); return E2.map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><i style="width:${v / mx * 100}%;background:${col ? col(k) : '#0A6ED1'}"></i><b>${v}${unit || ''}</b></div>`).join('') || '<p>—</p>'; };
   const late = open.filter(x => x.estFix && x.estFix < iso(new Date())), turn = open.filter(myTurn).length, cons = open.filter(x => ['En chiffrage', 'En paramétrage'].includes(x.status)).length;
   const charge = open.reduce((n, x) => n + (+x.effort || 0), 0), live = I.filter(x => x.status === 'En production').length;
   const effBy = f => { const m = {}; open.forEach(x => { if (+x.effort) m[f(x)] = (m[f(x)] || 0) + +x.effort; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
@@ -592,26 +987,42 @@ function deckAlm() {
 }
 function deckAlmShow() { const X = window.__EUN_DECK, S2 = deckAlm(); if (!S2) return; const meta = { title: L3('Comité de pilotage SIRH', 'HRIS steering committee', 'HRIS-Lenkungsausschuss') + ' — ' + store().project.replace(/_/g, ' '), author: meName(), accent: '#06B6D4', accent2: '#6366F1' }; const exp = f => X.save('Pilotage-evolutions-SIRH-' + new Date().toISOString().slice(0, 10), S2, meta, f); if (X.preview) X.preview(S2, { title: meta.title, accent: meta.accent, accent2: meta.accent2, onExport: exp }); else exp('pptx'); }
 
+const F_ST = { 'Demandée': 'neu', 'En chiffrage': 'inf', 'Devis à valider': 'crt', 'En paramétrage': 'inf', 'En recette': 'crt', 'En production': 'pos', 'En attente': 'neu', 'Refusée': 'neg' };
+const fStatus = (s, big) => `<span class="f-os ${F_ST[s] || 'neu'}${big ? ' big' : ''}"><i></i>${esc(stL(s))}</span>`;
+const fPrio = p => { const n = String(p || '')[0]; return `<span class="f-pr p${n}">${svg(n === '1' ? 'M12 19V5M5 12l7-7 7 7' : n === '3' ? 'M12 5v14M19 12l-7 7-7-7' : 'M5 12h14', 13)}${esc(String(p || '').replace(/^\d - /, ''))}</span>`; };
 function paint() {
   if (!st.open) return; if (!canSee()) { closeA(); return; }
   ensureCss();
   let o = document.getElementById('eun-alm');
   if (!o) { o = document.createElement('div'); o.id = 'eun-alm'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', L3('Ticket Consultants SAP', 'SAP Consultant Tickets', 'SAP-Berater-Tickets')); document.body.appendChild(o); }
-  const keep = s => { const e = o.querySelector(s); return e ? e.scrollTop : 0; }, ls = keep('.cs-list'), ds = keep('.cs-det');
+  const keep = s => { const e = o.querySelector(s); return e ? e.scrollTop : 0; }, ls = keep('.f-rows'), ds = keep('.f-opsc'), cs = keep('.f-content');
   const act = document.activeElement, ak = act && act.getAttribute && (act.getAttribute('data-al-q') != null ? 'q' : act.hasAttribute && act.hasAttribute('data-al-draft') ? 'draft' : act.getAttribute('data-alv')), sel = act && act.selectionStart;
-  const A = store(), cnt = k => A.items.filter(x => x.project === A.project && !CLOSED(x.status) && (k === 'home' || x.type === k)).length;
+  const A = store(), I = A.items.filter(x => x.project === A.project), open = I.filter(x => !CLOSED(x.status)), cnt = k => open.filter(x => k === 'home' || x.type === k).length;
   const listNav = ['home', 'fct', 'pays', 'br', 'wf'].includes(st.nav);
-  o.innerHTML = `<div class="cs-hd">${window.__EUN_MENU ? window.__EUN_MENU.html('alm', {}) : ''}<button type="button" class="cs-logo" data-al="home" title="${esc(L3('Retour à la page d’accueil', 'Back to home page', 'Zur Startseite'))}"><i>E</i>Eunomia</button><span class="cs-tt"><b>${esc(L3('Ticket Consultants SAP', 'SAP Consultant Tickets', 'SAP-Berater-Tickets'))}</b><small>${esc(L3('Demandes d’évolution du SIRH aux consultants SAP', 'HRIS change requests to our SAP consultants: configuration, business rules, country specifics', 'HRIS-Änderungsanfragen an SAP-Berater'))}</small></span><span class="cs-sp"></span>
-    <span class="cs-prj">${esc(L3('Projet', 'Project', 'Projekt'))}<select data-al-prj aria-label="${esc(L3('Projet', 'Project', 'Projekt'))}">${PROJECTS.map(p => `<option value="${esc(p)}"${p === A.project ? ' selected' : ''}>${esc(p.replace(/_/g, ' '))}</option>`).join('')}</select></span>
-    <span class="cs-srch">${svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5')}<input data-al-q value="${esc(st.q || '')}" placeholder="${esc(L3('Rechercher une demande, un objet, un pays…', 'Search requests, objects, countries…', 'Anfragen suchen…'))}" aria-label="${esc(L3('Rechercher', 'Search', 'Suchen'))}"></span>
-    <button type="button" class="btn" data-al="deck" style="white-space:nowrap">▶ ${esc(L3('Présentation', 'Presentation', 'Präsentation'))}</button><button type="button" class="cs-new" data-al="new">＋ ${esc(L3('Nouvelle demande', 'New request', 'Neue Anfrage'))}</button></div>
-  <div class="cs-nav" role="tablist">${NAV().map(([k, l]) => `<button type="button" role="tab" aria-selected="${st.nav === k}" class="${st.nav === k ? 'on' : ''}" data-al="nav" data-id="${k}">${esc(l)}${['home', 'fct', 'pays', 'br', 'wf'].includes(k) ? `<span class="n">${cnt(k)}</span>` : ''}</button>`).join('')}<span class="cs-navi">${esc(L3('Projet ', 'Project ', 'Projekt ') + A.project.replace(/_/g, ' ') + ' · ' + (NAV().find(n => n[0] === st.nav) || ['', ''])[1])}</span></div>
-  <div class="cs-body">${listNav ? `<div class="cs-bar"><button type="button" class="chip${st.mine ? ' on' : ''}" data-al="chipmine">${esc(L3('À moi d’agir', 'My move', 'Ich bin dran'))}</button><button type="button" class="chip${st.closed ? ' on' : ''}" data-al="chipclosed">${esc(L3('Inclure les clos', 'Include closed', 'Geschlossene'))}</button><span class="chip"><select data-al-fc aria-label="${esc(L3('Consultant', 'Consultant', 'Berater'))}"><option value="">${esc(L3('Tous les consultants', 'All consultants', 'Alle Berater'))}</option>${people().map(p => `<option value="${esc(p.id)}"${st.fc === p.id ? ' selected' : ''}>${esc(p.nm)}</option>`).join('')}</select></span><span class="chip"><select data-al-fco aria-label="${esc(L3('Pays', 'Country', 'Land'))}"><option value="">${esc(L3('Tous les pays', 'All countries', 'Alle Länder'))}</option>${COUNTRIES.map(([k, l]) => `<option value="${k}"${st.fco === k ? ' selected' : ''}>${k} · ${esc(l)}</option>`).join('')}</select></span><span class="chip"><select data-al-fd aria-label="${esc(L3('Domaine', 'Domain', 'Bereich'))}"><option value="">${esc(L3('Tous les modules', 'All modules', 'Alle Module'))}</option>${DOMAINS.map(d => `<option${st.fd === d ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></span><span class="chip"><select data-al-fp aria-label="${esc(L3('Priorité', 'Priority', 'Priorität'))}"><option value="">${esc(L3('Toutes priorités', 'All priorities', 'Alle Prioritäten'))}</option>${PRIO.map(p => `<option${st.fp === p ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></span><button type="button" class="cs-ic" data-al="csv" title="${esc(L3('Exporter (CSV)', 'Export (CSV)', 'Export (CSV)'))}">${svg('M12 3v12M7 10l5 5 5-5M5 21h14')}</button><button type="button" class="cs-ic" data-al="clrf" title="${esc(L3('Réinitialiser les filtres', 'Reset filters', 'Filter zurücksetzen'))}">${svg('M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5')}</button>
-      <span class="cs-vw" role="group">${['list', 'kanban', 'plan'].map(v => `<button type="button" class="${(st.view === 'grid' ? 'list' : st.view) === v ? 'on' : ''}" data-al="view" data-id="${v}">${esc(v === 'list' ? L3('Liste', 'List', 'Liste') : v === 'kanban' ? L3('Kanban', 'Kanban', 'Kanban') : L3('Planning', 'Timeline', 'Zeitplan'))}</button>`).join('')}</span></div>
-    ${st.view === 'kanban' ? kanbanH() : st.view === 'plan' ? planH() : (st.det === false ? `<div class="cs-split one">${listH()}</div>` : `<div class="cs-split">${listH()}${detailH()}</div>`)}` : st.nav === 'test' ? testsH() : st.nav === 'cov' ? covH() : dashH()}</div>`;
-  const nl = o.querySelector('.cs-list'); if (nl) nl.scrollTop = ls; const nd = o.querySelector('.cs-det'); if (nd) nd.scrollTop = ds;
+  const turn = open.filter(myTurn).length, consN = open.filter(x => ['En chiffrage', 'En paramétrage'].includes(x.status)).length, charge = open.reduce((n, x) => n + (+x.effort || 0), 0), live = I.filter(x => x.status === 'En production').length, late = open.filter(x => x.estFix && x.estFix < iso(new Date())).length;
+  const hc = !!st.hc, nF = ['fc', 'fco', 'fd', 'fp'].filter(k => st[k]).length + (st.closed ? 1 : 0), u = user() || {}, ini = initials((u.prenom || '') + ' ' + (u.nom || ''));
+  const kpi = (v, l, cls, link) => `<button type="button" class="f-kpi ${cls || ''}"${link ? ` data-al="${link}"` : ' tabindex="-1"'}><span class="f-kv">${v}</span><span class="f-kl">${esc(l)}</span></button>`;
+  const NV = NAV(), main = NV.slice(0, 5), aux = NV.slice(5), tab = ([k, l]) => `<button type="button" role="tab" aria-selected="${st.nav === k}" class="${st.nav === k ? 'on' : ''}" data-al="nav" data-id="${k}">${esc(l)}${['home', 'fct', 'pays', 'br', 'wf'].includes(k) ? `<span class="f-cnt">${cnt(k)}</span>` : ''}</button>`;
+  const fsel = (attr, cur, all, L) => `<select class="f-in" ${attr} aria-label="${esc(all)}"><option value="">${esc(all)}</option>${L.map(([v, l]) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const fbar = listNav ? `<div class="f-fbar">
+      <label class="f-fld"><span class="f-lb">${esc(L3('Consultant', 'Consultant', 'Berater'))}</span>${fsel('data-al-fc', st.fc, L3('Tous', 'All', 'Alle'), people().map(p => [p.id, p.nm.replace(/\s*\(.*\)$/, '')]))}</label>
+      <label class="f-fld"><span class="f-lb">${esc(L3('Pays', 'Country', 'Land'))}</span>${fsel('data-al-fco', st.fco, L3('Tous', 'All', 'Alle'), COUNTRIES.map(([k, l]) => [k, k + ' · ' + l]))}</label>
+      <label class="f-fld"><span class="f-lb">${esc(L3('Module SAP SF', 'SAP SF module', 'SAP-SF-Modul'))}</span>${fsel('data-al-fd', st.fd, L3('Tous', 'All', 'Alle'), DOMAINS.map(d => [d, d]))}</label>
+      <label class="f-fld"><span class="f-lb">${esc(L3('Priorité', 'Priority', 'Priorität'))}</span>${fsel('data-al-fp', st.fp, L3('Toutes', 'All', 'Alle'), PRIO.map(p => [p, p.replace(/^\d - /, '')]))}</label>
+      <div class="f-fld"><span class="f-lb">${esc(L3('Afficher', 'Show', 'Anzeigen'))}</span><span class="f-tg"><button type="button" class="f-chk${st.mine ? ' on' : ''}" data-al="chipmine" aria-pressed="${st.mine}"><i>${st.mine ? svg('M5 12l4 4 10-10', 11) : ''}</i>${esc(L3('À moi d’agir', 'My move', 'Ich bin dran'))}</button><button type="button" class="f-chk${st.closed ? ' on' : ''}" data-al="chipclosed" aria-pressed="${st.closed}"><i>${st.closed ? svg('M5 12l4 4 10-10', 11) : ''}</i>${esc(L3('Demandes closes', 'Closed requests', 'Geschlossene'))}</button></span></div>
+      <span class="f-sp"></span><button type="button" class="f-btn ghost" data-al="clrf">${esc(L3('Réinitialiser', 'Reset', 'Zurücksetzen'))}</button></div>` : '';
+  const content = listNav ? (st.view === 'kanban' ? `<div class="f-content f-pad">${viewBar(L3('Tableau des demandes', 'Request board', 'Anfrage-Board'))}${kanbanH()}</div>` : st.view === 'plan' ? `<div class="f-content f-pad">${viewBar(L3('Planning des demandes', 'Request timeline', 'Zeitplan'))}<div class="f-card">${planH()}</div></div>` : `<div class="f-fcl${st.det === false ? '' : ' two'}"><div class="f-col1">${listH()}</div>${st.det === false ? '' : `<div class="f-col2">${detailH()}</div>`}</div>`) : `<div class="f-content">${st.nav === 'test' ? testsH() : st.nav === 'cov' ? covH() : dashH()}</div>`;
+  o.innerHTML = `<div class="f-shell">${window.__EUN_MENU ? window.__EUN_MENU.html('alm', {}) : ''}<button type="button" class="f-brand" data-al="home" title="${esc(L3('Retour à l’accueil', 'Back to home', 'Zur Startseite'))}"><span class="f-logo">E</span><span>Eunomia</span></button><span class="f-vsep"></span><span class="f-app">${esc(L3('Ticket Consultants SAP', 'SAP Consultant Tickets', 'SAP-Berater-Tickets'))}</span><span class="f-sp"></span>
+      <span class="f-srch">${svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5', 15)}<input data-al-q value="${esc(st.q || '')}" placeholder="${esc(L3('Rechercher une demande, un objet, un pays…', 'Search requests, objects, countries…', 'Anfragen suchen…'))}" aria-label="${esc(L3('Rechercher', 'Search', 'Suchen'))}"></span><span class="f-sp"></span>
+      <button type="button" class="f-btn ghost" data-al="deck">${svg('M4 5h16v11H4zM12 16v4M8 20h8', 15)} ${esc(L3('Présentation', 'Presentation', 'Präsentation'))}</button><span class="f-me" title="${esc(meName())}">${esc(ini)}</span></div>
+    <div class="f-dph"><div class="f-dpt"><div class="f-h1">${esc(L3('Demandes d’évolution', 'Change requests', 'Änderungsanfragen'))}</div><select class="f-sel f-prj" data-al-prj aria-label="${esc(L3('Projet', 'Project', 'Projekt'))}">${PROJECTS.map(p => `<option value="${esc(p)}"${p === A.project ? ' selected' : ''}>${esc(p.replace(/_/g, ' '))}</option>`).join('')}</select>
+      <span class="f-kchips"><span class="f-kc"><b>${open.length}</b> ${esc(L3('en cours', 'open', 'offen'))}</span><button type="button" class="f-kc${turn ? ' crt' : ''}${st.mine ? ' on' : ''}" data-al="chipmine" title="${esc(L3('Afficher uniquement les demandes où vous devez agir', 'Show only my move', 'Nur meine'))}"><b>${turn}</b> ${esc(L3('à vous d’agir', 'your move', 'Sie sind dran'))}</button><span class="f-kc"><b>${consN}</b> ${esc(L3('chez les consultants', 'with consultants', 'bei Beratern'))}</span><span class="f-kc"><b>${charge.toLocaleString('fr-FR')} j</b> ${esc(L3('chiffrés', 'estimated', 'geschätzt'))}</span>${late ? `<span class="f-kc neg"><b>${late}</b> ${esc(L3('en retard', 'overdue', 'überfällig'))}</span>` : ''}</span>
+      <span class="f-sp"></span>${listNav ? `<button type="button" class="f-btn${st.fopen || nF ? ' on' : ''}" data-al="fopen" aria-expanded="${!!st.fopen}">${svg('M4 5h16l-6 8v6l-4 2v-8z', 14)} ${esc(L3('Filtres', 'Filters', 'Filter'))}${nF ? `<span class="f-cnt">${nF}</span>` : ''}</button>` : ''}<button type="button" class="f-btn emph" data-al="new">${svg('M12 5v14M5 12h14', 15)} ${esc(L3('Créer une demande', 'Create request', 'Anfrage anlegen'))}</button></div>
+      <div class="f-itb" role="tablist">${main.map(tab).join('')}<span class="f-itsep"></span>${aux.map(tab).join('')}</div></div>
+    ${st.fopen ? fbar : ''}${content}`;
+  const nl = o.querySelector('.f-rows'); if (nl) nl.scrollTop = ls; const nd = o.querySelector('.f-opsc'); if (nd) nd.scrollTop = ds; const nc = o.querySelector('.f-content'); if (nc) nc.scrollTop = cs;
   if (ak) { const el = ak === 'q' ? o.querySelector('[data-al-q]') : ak === 'draft' ? o.querySelector('[data-al-draft]') : o.querySelector(`[data-alv="${ak}"]`); if (el) { el.focus(); try { el.setSelectionRange(sel, sel); } catch (e) {} } }
-  if (st.tab === 'conv' && !st.keepScroll) { const c = o.querySelector('.cs-det'); if (c && st.scrollBottom) { c.scrollTop = c.scrollHeight; st.scrollBottom = false; } }
+  if (st.tab === 'conv' && st.scrollBottom) { const c = o.querySelector('.f-opsc'); if (c) { c.scrollTop = c.scrollHeight; st.scrollBottom = false; } }
   paintModal();
 }
 
@@ -633,7 +1044,8 @@ function paintModal() {
   ${lbl('', L3('Composant', 'Component', 'Komponente'))}<select data-aln="tool">${opt(TOOLS, f.tool || (type === 'br' ? TOOLS[0] : type === 'wf' ? TOOLS[1] : TOOLS[2]))}</select></label>
   ${lbl('', L3('Objet concerné', 'Object', 'Objekt'))}<select data-aln="obj"><option value="">—</option>${opt(OBJS, f.obj || '')}</select></label>
   ${type === 'br' ? lbl('', L3('Déclencheur', 'Trigger', 'Auslöser')) + `<select data-aln="trig">${opt(TRIGS, f.trig || TRIGS[0])}</select></label>` : lbl('', L3('Version cible', 'Target release', 'Zielrelease')) + `<select data-aln="release">${opt(RELEASES, f.release || RELEASES[0])}</select></label>`}
-  ${lbl('', L3('Échéance souhaitée', 'Desired date', 'Wunschtermin'))}<input type="date" data-aln="estFix" value="${esc(f.estFix || '')}"></label>
+  ${lbl('', L3('Mise en production souhaitée', 'Desired go-live', 'Gewünschter Go-live'))}<input type="date" data-aln="estFix" value="${esc(f.estFix || '')}"></label>
+  ${lbl('', L3('Prochain point avec le consultant', 'Next checkpoint', 'Nächster Termin'))}<input type="date" data-aln="nextPoint" value="${esc(f.nextPoint || '')}"></label>
   ${lbl('w', L3('Besoin métier', 'Business need', 'Fachlicher Bedarf'), 1)}<textarea data-aln="desc" placeholder="${esc(L3('Pourquoi cette évolution, pour quelle population, quel problème elle règle aujourd’hui', 'Why, for whom, which problem', 'Warum, für wen'))}">${esc(f.desc || '')}</textarea></label>
   ${lbl('w', type === 'br' ? L3('Règle attendue (si… alors…)', 'Expected rule (if… then…)', 'Erwartete Regel') : L3('Fonctionnement attendu', 'Expected behaviour', 'Erwartetes Verhalten'))}<textarea data-aln="regle" style="min-height:80px" placeholder="${esc(type === 'br' ? L3('Si [condition] alors [action] ; sinon… Préciser les exceptions et les différences par pays.', 'If [condition] then [action]…', 'Wenn… dann…') : L3('Écrans, champs, étapes, droits : ce que l’utilisateur doit voir et pouvoir faire', 'Screens, fields, steps, rights', 'Masken, Felder, Schritte'))}">${esc(f.regle || '')}</textarea></label>
   ${lbl('w', L3('Critères d’acceptation', 'Acceptance criteria', 'Abnahmekriterien'))}<textarea data-aln="crit" style="min-height:64px" placeholder="${esc(L3('Ce que la recette devra constater pour valider la demande', 'What UAT must observe', 'Was die Abnahme prüft'))}">${esc(f.crit || '')}</textarea></label>
@@ -653,7 +1065,7 @@ async function attach(it, files) {
 function createItem() {
   const f = st.nf; if (!String(f.summary || '').trim() || !String(f.desc || '').trim()) return toast(L3('L’intitulé et le besoin métier sont obligatoires.', 'Title and business need are required.', 'Titel und Bedarf sind Pflicht.'), 'w');
   const A = store(); A.seq = (A.seq || 4160) + 3; const type = f.type || 'fct', countries = (f.countries || ['FR']).slice();
-  const it = { id: A.seq, type, project: A.project, summary: f.summary.trim(), desc: f.desc.trim(), regle: String(f.regle || '').trim(), crit: String(f.crit || '').trim(), domain: f.domain || DOMAINS[0], tool: f.tool || (type === 'br' ? TOOLS[0] : type === 'wf' ? TOOLS[1] : TOOLS[2]), obj: f.obj || '', trig: type === 'br' ? f.trig || TRIGS[0] : '', status: 'Demandée', prio: f.prio || PRIO[1], effort: '', assigned: f.assigned || CONSULTANTS[0].id, detectedBy: meLogin(), detected: iso(new Date()), estFix: f.estFix || '', release: f.release || RELEASES[0], progress: 0, start: '', closing: '', countries, deploy: {}, att: [], links: f.link ? [f.link] : [], hist: [{ at: new Date().toISOString(), by: meName(), t: L3('Création de la demande', 'Request created', 'Anfrage angelegt') }], comments: [] };
+  const it = { id: A.seq, type, project: A.project, summary: f.summary.trim(), desc: f.desc.trim(), regle: String(f.regle || '').trim(), crit: String(f.crit || '').trim(), domain: f.domain || DOMAINS[0], tool: f.tool || (type === 'br' ? TOOLS[0] : type === 'wf' ? TOOLS[1] : TOOLS[2]), obj: f.obj || '', trig: type === 'br' ? f.trig || TRIGS[0] : '', status: 'Demandée', prio: f.prio || PRIO[1], effort: '', assigned: f.assigned || CONSULTANTS[0].id, detectedBy: meLogin(), detected: iso(new Date()), estFix: f.estFix || '', nextPoint: f.nextPoint || '', release: f.release || RELEASES[0], progress: 0, start: '', closing: '', countries, deploy: {}, att: [], links: f.link ? [f.link] : [], hist: [{ at: new Date().toISOString(), by: meName(), t: L3('Création de la demande', 'Request created', 'Anfrage angelegt') }], comments: [] };
   A.items.push(it); audit('Demande d’évolution créée : ' + it.id + ' · ' + it.summary);
   const files = f.files || []; st.modal = null; st.nf = {}; st.nav = 'home'; st.view = 'list'; st.mine = false; st.q = ''; st.fc = st.fd = st.fp = st.fco = ''; st.det = true; st.sel = it.id; st.tab = 'conv';
   save(); toast(L3('Demande ', 'Request ', 'Anfrage ') + it.id + L3(' envoyée à ', ' sent to ', ' gesendet an ') + who(it.assigned) + '.');
@@ -687,6 +1099,11 @@ document.addEventListener('click', ev => {
     case 'stepst': { const it = IT(st.sel); if (!it || it.status === id) break; draftEdits.status = id; saveItem(); break; }
     case 'quick': st.draft = (st.draft ? st.draft.replace(/\s*$/, '\n') : '') + id; paint(); { const t = document.querySelector('#eun-alm [data-al-draft]'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } } break;
     case 'chipmine': st.mine = !st.mine; paint(); break;
+    case 'hdr': st.hc = !st.hc; try { localStorage.setItem('eun_alm_hc', st.hc ? '1' : '0'); } catch (e) {} paint(); break;
+    case 'rpenv': { const it = IT(st.sel); if (!it) break; const R0 = rpOf(it); R0.env = R0.env === id ? '' : id; paint(); break; }
+    case 'fopen': st.fopen = !st.fopen; paint(); break;
+    case 'goreply': { const t = document.querySelector('#eun-alm [data-al-draft]'); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => t.focus(), 250); } break; }
+    case 'kpimine': st.mine = true; st.nav = 'home'; st.view = 'list'; paint(); break;
     case 'chipclosed': st.closed = !st.closed; paint(); break;
     case 'ntype': st.nf.type = id; paintModal(); break;
     case 'nco': { const c = st.nf.countries || ['FR']; st.nf.countries = c.includes(id) ? c.filter(x => x !== id) : c.concat(id); paintModal(); break; }
@@ -710,7 +1127,7 @@ document.addEventListener('click', ev => {
     case 'tab': st.tab = id; paint(); break;
     case 'deck': deckAlmShow(); break;
     case 'closedet': st.det = false; draftEdits = {}; paint(); break;
-    case 'chat': st.chat = !st.chat; try { localStorage.setItem('eun_alm_chat', st.chat ? '1' : '0'); } catch (e) {} if (st.chat) { st.tab = 'conv'; st.scrollBottom = true; } paint(); if (st.chat) setTimeout(() => { const t = document.querySelector('#eun-alm [data-al-draft]'); if (t) t.focus(); }, 30); break;
+    case 'chat': st.chat = !st.chat; try { localStorage.setItem('eun_alm_chat2', st.chat ? '1' : '0'); } catch (e) {} if (st.chat) { st.tab = 'conv'; st.scrollBottom = true; } paint(); if (st.chat) setTimeout(() => { const t = document.querySelector('#eun-alm [data-al-draft]'); if (t) t.focus(); }, 30); break;
     case 'view': st.view = id; paint(); break;
     case 'sort': st.sort = { k: id, d: st.sort.k === id ? -st.sort.d : 1 }; paint(); break;
     case 'refresh': paint(); toast(L3('Liste actualisée.', 'List refreshed.', 'Liste aktualisiert.')); break;
@@ -720,7 +1137,11 @@ document.addEventListener('click', ev => {
     case 'mnew': createItem(); break;
     case 'del': { const it = IT(st.sel); if (!it) break; if (pend.del !== it.id) { pend.del = it.id; toast(L3('Cliquez à nouveau pour supprimer la demande ', 'Click again to delete item ', 'Erneut klicken zum Löschen ') + it.id + '.', 'w'); setTimeout(() => { if (pend.del === it.id) pend.del = null; }, 5000); break; } pend.del = null; store().items = store().items.filter(x => x.id !== it.id); audit('Ticket consultant supprimé : ' + it.id); st.sel = null; save(); paint(); break; }
         case 'cancelc': st.cbox = false; st.draft = ''; paint(); break;
-    case 'postc': { const it = IT(st.sel), t = String(st.draft || '').trim(); if (!it || !t) break; it.comments.push({ by: meLogin(), at: new Date().toISOString(), t }); hist(it, L3('Commentaire ajouté', 'Comment added', 'Kommentar')); if (it.status === 'Nouveau') it.status = 'Ouvert'; st.draft = ''; st.cbox = false; st.scrollBottom = true; save(); paint(); break; }
+    case 'postc': { const it = IT(st.sel), t = String(st.draft || '').trim(); if (!it) break; if (!t) { toast(L3('Écrivez votre message avant d’envoyer.', 'Write a message first.', 'Bitte Nachricht schreiben.'), 'w'); const ta = document.querySelector('#eun-alm [data-al-draft]'); if (ta) ta.focus(); break; } const R0 = rpOf(it); const c = { by: meLogin(), at: new Date().toISOString(), t, kind: R0.kind, to: R0.to }; if (R0.env) c.env = R0.env; if (R0.next) c.next = R0.next; if (R0.prod) c.prod = R0.prod; it.comments.push(c);
+      const ch = [L3('Message envoyé à ', 'Message sent to ', 'Nachricht an ') + who(R0.to) + ' (' + kindL(R0.kind) + (R0.env ? ' · ' + envB(R0.env) : '') + ')'];
+      if ((R0.next || '') !== (it.nextPoint || '')) { ch.push(L3('Prochain point : ', 'Next checkpoint: ', 'Nächster Termin: ') + (R0.next ? dfr(new Date(R0.next + 'T12:00')) : '—')); it.nextPoint = R0.next; }
+      if ((R0.prod || '') !== (it.estFix || '')) { ch.push(L3('Mise en prod souhaitée : ', 'Desired go-live: ', 'Go-live: ') + (R0.prod ? dfr(new Date(R0.prod + 'T12:00')) : '—')); it.estFix = R0.prod; }
+      hist(it, ch.join(' · ')); audit('Ticket consultant ' + it.id + ' : ' + ch.join(' · ')); st.draft = ''; st.rp.env = ''; st.scrollBottom = true; save(); toast(L3('Message envoyé à ', 'Message sent to ', 'Gesendet an ') + who(R0.to) + '.'); paint(); break; }
     case 'savei': saveItem(); break;
     case 'fdl': { const it = IT(st.sel), f = it && it.att.find(x => x.id === id); if (!f) break; if (!f.data) { toast(L3('Fichier d’exemple sans contenu.', 'Sample file without content.', 'Beispieldatei ohne Inhalt.'), 'w'); break; } const bin = atob(f.data), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); window.__EUN_SAVE(f.name, new Blob([u])); break; }
     case 'fdel': { const it = IT(st.sel); if (!it) break; const f = it.att.find(x => x.id === id); it.att = it.att.filter(x => x.id !== id); hist(it, L3('Pièce jointe supprimée : ', 'Attachment deleted: ', 'Anhang gelöscht: ') + (f ? f.name : '')); save(); paint(); break; }
@@ -743,6 +1164,7 @@ document.addEventListener('input', ev => {
   const f = ev.target.closest('#eun-alm [data-alf]'); if (f) { st.flt[f.getAttribute('data-alf')] = f.value; clearTimeout(qT); qT = setTimeout(paint, 200); return; }
   const n = ev.target.closest('#eun-alm-m [data-aln]'); if (n) { st.nf[n.getAttribute('data-aln')] = n.value; return; }
   const v = ev.target.closest('#eun-alm [data-alv]'); if (v) { draftEdits[v.getAttribute('data-alv')] = v.value; return; }
+  const rp = ev.target.closest('#eun-alm [data-alrp]'); if (rp) { const it = IT(st.sel); if (it) rpOf(it)[rp.getAttribute('data-alrp')] = rp.value; return; }
   const d = ev.target.closest('#eun-alm [data-al-draft]'); if (d) st.draft = d.value;
 });
 let qT = null;
@@ -750,6 +1172,7 @@ document.addEventListener('change', ev => {
   if (!st.open) return;
   const n = ev.target.closest('#eun-alm-m [data-aln]'); if (n) { st.nf[n.getAttribute('data-aln')] = n.value; if (n.getAttribute('data-aln') === 'type') paintModal(); return; }
   const nf = ev.target.closest('#eun-alm-m [data-alnf]'); if (nf) { st.nf.files = [...nf.files]; paintModal(); return; }
+  const rp2 = ev.target.closest('#eun-alm [data-alrp]'); if (rp2) { const it = IT(st.sel); if (it) { rpOf(it)[rp2.getAttribute('data-alrp')] = rp2.value; if (rp2.getAttribute('data-alrp') === 'to') paint(); } return; }
   const v = ev.target.closest('#eun-alm [data-alv]'); if (v) { draftEdits[v.getAttribute('data-alv')] = v.value; if (v.tagName === 'SELECT' || v.type === 'date' || v.type === 'number') paint(); return; }
   const fx = ['fc', 'fd', 'fp', 'fco', 'tco', 'tenv'].find(k => ev.target.matches('#eun-alm [data-al-' + k + ']')); if (fx) { st[fx] = ev.target.value; paint(); return; }
   if (ev.target.matches('#eun-alm [data-al-sort]')) { st.sort = { k: ev.target.value, d: -1 }; paint(); return; }
@@ -760,7 +1183,7 @@ document.addEventListener('change', ev => {
   if (ev.target.matches('#eun-alm [data-al-set]')) { st.testSet = ev.target.value; paint(); return; }
   const up = ev.target.closest('#eun-alm [data-alup]'); if (up && up.files.length) { const it = IT(st.sel); if (it) attach(it, [...up.files]); up.value = ''; }
 });
-document.addEventListener('mousedown', ev => { if (ev.target.closest && ev.target.closest('#eun-alm .comp .q')) ev.preventDefault(); }, true);
+document.addEventListener('mousedown', ev => { if (ev.target.closest && ev.target.closest('#eun-alm .comp .q, #eun-alm .f-reply .q')) ev.preventDefault(); }, true);
 document.addEventListener('dragstart', ev => { const c = ev.target.closest && ev.target.closest('#eun-alm [data-alcard]'); if (c) { ev.dataTransfer.setData('text/x-alm', c.getAttribute('data-alcard')); ev.dataTransfer.effectAllowed = 'move'; } });
 document.addEventListener('dragover', ev => { const k = ev.target.closest && ev.target.closest('#eun-alm [data-alkb]'); if (k && [...ev.dataTransfer.types].includes('text/x-alm')) { ev.preventDefault(); document.querySelectorAll('#eun-alm .kc.drop').forEach(x => x !== k && x.classList.remove('drop')); k.classList.add('drop'); } }, true);
 document.addEventListener('drop', ev => { const k = ev.target.closest && ev.target.closest('#eun-alm [data-alkb]'); const id = ev.dataTransfer && ev.dataTransfer.getData('text/x-alm'); if (!k || !id) return; ev.preventDefault(); ev.stopPropagation(); const it = IT(id), s2 = k.getAttribute('data-alkb'); if (it && it.status !== s2) { const old = it.status; it.status = s2; it.closing = CLOSED(s2) ? iso(new Date()) : ''; hist(it, L3('Statut : ', 'Status: ', 'Status: ') + stL(old) + ' → ' + stL(s2)); audit('Ticket consultant ' + it.id + ' : ' + old + ' → ' + s2); save(); st.det = true; st.sel = it.id; } paint(); }, true);
@@ -769,7 +1192,7 @@ document.addEventListener('drop', ev => { const z = ev.target.closest && ev.targ
 document.addEventListener('keydown', ev => {
   if (!st.open || st.modal) return;
   if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter' && ev.target.matches && ev.target.matches('#eun-alm [data-al-draft]')) { ev.preventDefault(); const b = document.querySelector('#eun-alm [data-al="postc"]'); if (b) b.click(); return; }
-  if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && ev.target.closest && ev.target.closest('#eun-alm .cs-list')) { ev.preventDefault(); const L = rows(), i = L.findIndex(x => x.id === st.sel), n = L[Math.max(0, Math.min(L.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)))]; if (n && n.id !== st.sel) { st.sel = n.id; draftEdits = {}; st.draft = ''; st.scrollBottom = true; paint(); const c = document.querySelector('#eun-alm .cs-card.on'); if (c) { c.focus(); c.scrollIntoView({ block: 'nearest' }); } } }
+  if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && ev.target.closest && ev.target.closest('#eun-alm .f-list')) { ev.preventDefault(); const L = rows(), i = L.findIndex(x => x.id === st.sel), n = L[Math.max(0, Math.min(L.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)))]; if (n && n.id !== st.sel) { st.sel = n.id; draftEdits = {}; st.draft = ''; st.scrollBottom = true; paint(); const c = document.querySelector('#eun-alm .f-row.on'); if (c) { c.focus(); c.scrollIntoView({ block: 'nearest' }); } } }
 });
 document.addEventListener('keydown', ev => { if (!st.open || ev.key !== 'Escape') return; if (st.modal) { st.modal = null; paintModal(); } else { closeA(); try { E().go('accueil'); } catch (e) {} } });
 

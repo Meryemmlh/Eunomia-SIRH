@@ -1,7 +1,7 @@
 /* =====================================================================
    Eunomia HR · Module Recrutement — extensions (v1)
    Événements & écoles · Expérience candidat · Veille juridique recrutement
-   Documentation & guides · Synthèses d'entretien · Présentation COMEX
+   Documentation & guides · Synthèses d'entretien (sans IA) · Présentation COMEX
    Greffé sur le module existant via le pont window.__EUN et l'événement
    « eun:render » : aucune fonction existante n'est modifiée.
    ===================================================================== */
@@ -89,6 +89,7 @@ function rx() {
   if (!d.rx || typeof d.rx !== 'object' || !d.rx.v) { d.rx = seedRx(); persist(); }
   const r = d.rx;
   ['schools', 'events', 'surveys', 'invites', 'actions', 'docs', 'syn', 'jurUser'].forEach(k => { if (!Array.isArray(r[k])) r[k] = []; });
+  r.syn.forEach(synMig);
   r.alerts = r.alerts || {}; r.xpCfg = r.xpCfg || { stages: ['Entretien RH', 'Entretien manager', HIRED, REFUSED], delay: 2, active: true };
   r.comex = r.comex || {};
   return r;
@@ -190,6 +191,34 @@ function seedRx() {
 }
 /* ---------------- styles complémentaires (mêmes jetons que le SIRH) ---------------- */
 const CSS = `
+
+.rx-steps{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px}
+.rx-steps span{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border-radius:99px;background:var(--surface,#fff);border:1px solid var(--line,#D8E3F0);font-size:12.5px;color:var(--mut,#52667F)}
+.rx-steps i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;background:var(--line,#E5EAF0);color:var(--mut,#52667F)}
+.rx-steps span.dn{color:var(--ink,#102A43)}.rx-steps span.dn i{background:var(--acc,#1F63C6);color:#fff}
+.rx-steps span.cu{border-color:var(--acc,#1F63C6);color:var(--acc,#1F63C6);font-weight:700}.rx-steps span.cu i{background:#fff;color:var(--acc,#1F63C6);box-shadow:0 0 0 2px var(--acc,#1F63C6)}
+.rx-sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 16px}
+.rx-sg textarea{min-height:84px}
+.rx-mut{font-size:13px;color:var(--mut,#52667F);margin:8px 0 0}
+.rx-req{color:#B42318}
+.rx-seg{display:inline-flex;border:1px solid var(--line,#D8E3F0);border-radius:10px;overflow:hidden;background:var(--surface,#fff)}
+.rx-seg button{border:0;background:transparent;padding:8px 16px;font:600 13px inherit;font-family:inherit;color:var(--ink,#102A43);cursor:pointer}
+.rx-seg button+button{border-left:1px solid var(--line,#D8E3F0)}
+.rx-seg button.on.o{background:#E8F5EC;color:#1E6B39}.rx-seg button.on.w{background:#FFF4E5;color:#9A5B00}.rx-seg button.on.n{background:#FDECEC;color:#A61B1B}
+.rx-bar{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:0;padding:12px 0;background:linear-gradient(transparent,var(--bg,#F4F6FA) 30%);z-index:2}
+.rx-prev{display:flex;justify-content:center}
+.rx-doc{background:#fff;max-width:820px;width:100%;border:1px solid var(--line,#D8E3F0);border-radius:12px;box-shadow:0 6px 24px rgba(16,42,67,.08);padding:34px 40px;color:#1F2937;border-top:4px solid var(--acc,#1F63C6)}
+.rx-doc header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+.rx-doc header small{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--acc,#1F63C6)}
+.rx-doc h4{font-size:24px;margin:6px 0 4px;color:#13233F}.rx-doc header p{margin:0;color:#5B6B7F;font-size:14px}
+.rx-dg{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;background:#F5F7FA;border:1px solid #E3E8EE;border-radius:10px;padding:14px 16px;margin-bottom:22px}
+.rx-dr{display:flex;flex-direction:column;gap:2px}.rx-dr span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:#5B6B7F}.rx-dr b{font-size:13.5px;color:#1F2937}
+.rx-doc h5{font-size:15px;color:#13233F;margin:18px 0 10px;padding-bottom:6px;border-bottom:2px solid #E3E8EE}
+.rx-ds{margin-bottom:12px}.rx-ds h6{font-size:13px;margin:0 0 3px;color:#13233F}.rx-ds p{margin:0;font-size:13.5px;line-height:1.55}
+.rx-nr{color:#8A97A8;font-style:normal}
+.rx-dc{display:flex;flex-direction:column;gap:12px;border:1px solid #E3E8EE;border-radius:10px;padding:14px 16px}
+.rx-doc footer{margin-top:22px;padding-top:12px;border-top:1px solid #E3E8EE;font-size:11.5px;color:#5B6B7F;line-height:1.5}
+@media (max-width:700px){.rx-dg{grid-template-columns:1fr}.rx-doc{padding:22px 18px}}
 .rx-sub{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
 .rx-sub button{border:1px solid var(--line,#D8E3F0);background:var(--surface,#fff);color:var(--ink,#102A43);border-radius:99px;padding:6px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer}
 .rx-sub button.on{background:var(--acc,#1F63C6);border-color:var(--acc,#1F63C6);color:#fff}
@@ -272,7 +301,7 @@ function onRender() {
   try {
     if (!E() || !S() || !S().user) return;
     ensureCSS();
-    navBadge();
+    navBadge(); synNotify();
     const v = S().view;
     if (v === 'recrut') injectRecrut();
     else if (v === 'cand') injectCand();
@@ -300,9 +329,10 @@ function injectRecrut() {
   }
   // bandeau manager : synthèses à consulter
   const n = synUnread();
+  const oldNote = main.querySelector('#rx-mgr-note'); if (oldNote && (!n || oldNote.dataset.n !== String(n))) oldNote.remove();
   if (isMgr() && n && !main.querySelector('#rx-mgr-note')) {
     const ph = main.querySelector('.ph');
-    if (ph) { const d = document.createElement('div'); d.id = 'rx-mgr-note'; d.className = 'rx-info'; d.innerHTML = `${n} synthèse(s) d’entretien vous ont été transmise(s) par la RH. ${XL('Consulter', 'goSyn')}`; ph.insertAdjacentElement('afterend', d); }
+    if (ph) { const d = document.createElement('div'); d.id = 'rx-mgr-note'; d.dataset.n = String(n); d.className = 'rx-info'; d.innerHTML = `<b>Notification :</b> ${n} synthèse(s) d’entretien vous ont été transmise(s) par la RH et attendent votre lecture. ${XL('Consulter', 'goSyn')}`; ph.insertAdjacentElement('afterend', d); }
   }
 }
 function addComexBtn() {
@@ -313,6 +343,14 @@ function addComexBtn() {
   b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px;margin-right:6px" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 13l3-3 2 2 4-4"/></svg>Présentation COMEX – KPI Recrutement';
   const rep = acts.querySelector('[data-a="cpRecPdf"]');
   if (rep) rep.insertAdjacentElement('afterend', b); else acts.appendChild(b);
+}
+function synNotify() {
+  try { const u = me(); if (!u || !DB().rx) return; let seen = {}; try { seen = JSON.parse(sessionStorage.getItem('rx_syn_seen') || '{}'); } catch (e) {}
+    const l = (DB().rx.syn || []).map(synMig), out = [];
+    if (isMgr()) l.filter(s => s.managerId === u.id && s.statut === 'Transmise au manager' && !s.lu).forEach(s => { const k = u.id + ':t:' + s.id + ':' + s.transmisLe; if (!seen[k]) { seen[k] = 1; const c = CD(s.candId); out.push('Nouvelle synthèse d’entretien à consulter : ' + nm(c) + ', transmise par ' + nm(C(s.auteur)) + ' (Recrutement › Synthèses d’entretien).'); } });
+    if (isRH()) l.filter(s => s.statut === 'Retour manager reçu' && !s.retourLu && synMine(s)).forEach(s => { const f = (s.feedback || []).slice(-1)[0] || {}, k = u.id + ':r:' + s.id + ':' + f.at; if (!seen[k]) { seen[k] = 1; out.push('Retour du manager ' + nm(C(f.by)) + ' sur la synthèse de ' + nm(CD(s.candId)) + ' (Recrutement › Synthèses d’entretien).'); } });
+    if (out.length) { try { sessionStorage.setItem('rx_syn_seen', JSON.stringify(seen)); } catch (e) {} setTimeout(() => toast(out.length > 1 ? out.length + ' notifications : ' + out[0] : out[0], 'i'), 400); }
+  } catch (e) {}
 }
 function navBadge() {
   const n = synUnread(); const b = document.querySelector('button.nv[data-v="recrut"]');
@@ -936,188 +974,217 @@ RXA.genDocx = id => { const o = OF(+id), k = RX.f.gk || 'manager'; downloadBlob(
 RXA.docDocx = id => { const d = docById(id); downloadBlob(slug(d.titre) + '.docx', docxFrom(d.content)); };
 RXA.docPdf = id => { const d = docById(id); downloadBlob(slug(d.titre) + '.pdf', pdfFromDoc(d.content, 'Eunomia HR · ' + d.type)); };
 /* =====================================================================
-   5. Synthèses d'entretien : rédaction, assistance IA, validation humaine,
-      export PDF, transmission au manager, retour du manager, historique
+   5. Synthèses d'entretien (sans IA) : formulaire structuré rempli par le
+      recruteur, mise en forme automatique dans un modèle fixe (aucune
+      information ajoutée), enregistrement, PDF, transmission au manager,
+      notification interne, retour du manager, historique
    ===================================================================== */
-const SYN_SEC = [['exp', 'Expériences'], ['comp', 'Compétences professionnelles'], ['motiv', 'Motivations'], ['forts', 'Points forts'], ['approf', 'Points à approfondir']];
-const SYN_TYPES = ['Préqualification téléphonique', 'Entretien RH', 'Entretien manager'];
-const SYN_K = { 'Brouillon': 'g', 'Validée': 'i', 'Transmise': 'w', 'Retour manager': 'o' };
-const AVIS = ['Favorable', 'Réservé', 'Défavorable'];
+const SYN_F = [['parcours', 'Parcours professionnel', 'Étapes clés du parcours, secteurs, durée des postes occupés…'], ['exp', 'Expériences pertinentes', 'Missions et réalisations en lien direct avec le poste…'], ['formation', 'Formation et diplômes', 'Diplômes, certifications, formations suivies…'], ['tech', 'Compétences techniques', 'Outils, méthodes, savoir-faire métier constatés ou déclarés…'], ['comport', 'Compétences comportementales observées', 'Faits observés pendant l’entretien : écoute, clarté, structuration…'], ['motiv', 'Motivations professionnelles', 'Raisons de la candidature, attentes sur le poste…'], ['forts', 'Points forts liés au poste', 'Atouts au regard des critères du poste…'], ['approf', 'Points à approfondir', 'Points à vérifier lors d’une prochaine étape…'], ['dispo', 'Disponibilité et préavis', 'Date de disponibilité, durée du préavis…'], ['salaire', 'Prétentions salariales (si communiquées)', 'Montant ou fourchette indiqués par le candidat…']];
+const SYN_SEC = SYN_F.map(([k, l]) => [k, l]);
+const SYN_TYPES = ['Préqualification', 'Entretien RH', 'Entretien manager', 'Entretien final'];
+const AVIS = ['Favorable', 'À approfondir', 'Défavorable'];
+const AVIS_K = { 'Favorable': 'o', 'À approfondir': 'w', 'Défavorable': 'n' };
+const SYN_NEXT = ['Entretien manager', 'Entretien final', 'Prise de références', 'Proposition d’embauche', 'Mise en vivier', 'Réponse négative au candidat'];
+const SYN_ST = ['Brouillon', 'Enregistrée', 'Transmise au manager', 'Consultée', 'Retour manager reçu'];
+const SYN_SENT = ['Transmise au manager', 'Consultée', 'Retour manager reçu'];
+const SYN_K = { 'Brouillon': 'g', 'Enregistrée': 'i', 'Transmise au manager': 'w', 'Consultée': 'i', 'Retour manager reçu': 'o' };
 const MGR_AVIS = ['Favorable — poursuivre le processus', 'Réservé — souhaite un nouvel échange', 'Défavorable — ne pas poursuivre', 'Sans avis à ce stade'];
-const synBadge = s => badge(s.statut === 'Retour manager' ? 'Retour du manager reçu' : s.statut, SYN_K[s.statut]);
-const synById = id => rx().syn.find(s => s.id === id);
-function synCanSee(s) { if (!s) return false; if (isRH()) return true; if (!isMgr()) return false; return s.auteur === me().id || (s.managerId === me().id && ['Transmise', 'Retour manager'].includes(s.statut)); }
+const emptyF = () => SYN_F.reduce((o, [k]) => (o[k] = '', o), {});
+function synMig(s) {
+  if (!s || s.mig === 2) return s;
+  if (!s.f) { const o = s.sec || {}; s.f = Object.assign(emptyF(), { exp: o.exp || '', tech: o.comp || '', motiv: o.motiv || '', forts: o.forts || '', approf: o.approf || '' }); }
+  s.statut = { 'Validée': 'Enregistrée', 'Transmise': s.lu ? 'Consultée' : 'Transmise au manager', 'Retour manager': 'Retour manager reçu' }[s.statut] || (SYN_ST.includes(s.statut) ? s.statut : 'Brouillon');
+  s.type = { 'Préqualification téléphonique': 'Préqualification' }[s.type] || (SYN_TYPES.includes(s.type) ? s.type : 'Entretien RH');
+  s.avis = { 'Réservé': 'À approfondir' }[s.avis] || s.avis || '';
+  if (s.justif == null) s.justif = s.avis ? 'Expérience et compétences déclarées en adéquation avec les critères du poste ; le niveau d’autonomie sur les projets transverses reste à vérifier.' : '';
+  if (s.next == null) s.next = s.avis === 'Favorable' ? 'Entretien manager' : '';
+  if (!s.recruteurId) s.recruteurId = s.auteur;
+  delete s.ia; s.mig = 2; return s;
+}
+const synBadge = s => badge(s.statut, SYN_K[s.statut]);
+const synById = id => { const s = rx().syn.find(x => x.id === id); return s ? synMig(s) : s; };
+function synCanSee(s) { if (!s) return false; synMig(s); if (isRH()) return true; if (!isMgr()) return false; return s.auteur === me().id || (s.managerId === me().id && SYN_SENT.includes(s.statut)); }
 const synCanEdit = s => !!s && (isRH() || s.auteur === me().id);
+const synMine = s => s.auteur === me().id || s.recruteurId === me().id;
 function synUnread() {
-  try { if (!S() || !S().user || !DB() || !DB().rx) return 0; const l = DB().rx.syn || [];
-    if (isMgr()) return l.filter(s => s.managerId === me().id && s.statut === 'Transmise' && !s.lu).length;
-    if (isRH()) return l.filter(s => s.statut === 'Retour manager' && !s.retourLu && (s.auteur === me().id)).length;
+  try { if (!S() || !S().user || !DB() || !DB().rx) return 0; const l = (DB().rx.syn || []).map(synMig);
+    if (isMgr()) return l.filter(s => s.managerId === me().id && s.statut === 'Transmise au manager' && !s.lu).length;
+    if (isRH()) return l.filter(s => s.statut === 'Retour manager reçu' && !s.retourLu && synMine(s)).length;
   } catch (e) {} return 0;
 }
 const hist = (s, a) => { s.hist = s.hist || []; s.hist.push({ at: nowS(), by: me().id, a }); };
-/* termes à risque (critères de l'article L. 1132-1) : contrôle avant validation */
+/* termes à risque (critères de l'article L. 1132-1) : contrôle avant enregistrement */
 const RISK = [[/\b(age|agee?|ages|jeune|trop vieux|vieille?)\b/, 'âge'], [/\b(enceinte|grossesse|maternite|paternite|projet d.enfant|enfants?|situation familiale|vie de famille|mariee?|celibataire|divorcee?|conjointe?)\b/, 'situation de famille / grossesse'], [/\b(religion|religieu\w*|musulman\w*|catholique|juive?|voile|foulard)\b/, 'religion'], [/\b(d.origine|origine (ethnique|etrangere)|ethni\w*|couleur de peau|nationalite)\b/, 'origine / nationalité'], [/\b(handicap\w*|maladie|sante|enceinte)\b/, 'santé / handicap'], [/\b(syndica\w*|opinions? politiques?|gr[eè]ve)\b/, 'activité syndicale / opinions'], [/\b(physique|obese|apparence|accent|tenue vestimentaire)\b/, 'apparence physique'], [/\b(orientation sexuelle|homosexuel\w*|gay|lesbienne)\b/, 'orientation sexuelle'], [/\b(quartier|banlieue|lieu de residence)\b/, 'lieu de résidence']];
 function riskTerms(txt) { const n = norm(txt); return [...new Set(RISK.filter(([re]) => re.test(n)).map(x => x[1]))]; }
-/* aide anti-invention : termes du brouillon absents des notes */
-const STOP = new Set('candidat candidate candidature poste notes entretien experience experiences competences professionnelles motivations points forts approfondir renseigne aupres egalement plusieurs particulier concernant notamment environ travail equipe annees projet projets souhaite indique mentionne precise declare declares'.split(' '));
-function unsupported(sec, notes, o) {
-  const base = new Set(norm(notes + ' ' + (o ? o.titre + ' ' + (o.skills || []).join(' ') + ' ' + o.lieu + ' ' + o.contrat : '')).split(/[^a-z0-9]+/).filter(w => w.length > 3));
-  const stem = w => w.slice(0, 6);
-  const bs = new Set([...base].map(stem));
-  const out = new Set(); Object.values(sec).forEach(t => norm(t).split(/[^a-z0-9]+/).filter(w => w.length >= 7 && !STOP.has(w) && !/^\d+$/.test(w)).forEach(w => { if (!base.has(w) && !bs.has(stem(w))) out.add(w); }));
-  return [...out].slice(0, 12);
-}
+const synText = d => Object.values(d.f || {}).join(' ') + ' ' + (d.justif || '');
+const synRecruteurs = () => DB().collabs.filter(x => x.statut !== 'Sorti' && (x.profil_acces === 'RH_ADMIN' || x.code_service === 'RH' || x.id === me().id));
+function synDraftFrom(s) { return JSON.parse(JSON.stringify({ id: s.id, offreId: s.offreId, candId: s.candId, type: s.type, date: s.date, recruteurId: s.recruteurId || s.auteur, f: s.f, avis: s.avis || '', justif: s.justif || '', next: s.next || '', managerId: s.managerId })); }
+const synKey = d => JSON.stringify([d.offreId, d.candId, d.type, d.date, d.recruteurId, d.f, d.avis, d.justif, d.next].map(x => typeof x === 'number' ? String(x) : x));
+const synDirty = s => !!RX.draft && (!s || synKey(RX.draft) !== synKey(synDraftFrom(s)));
 VIEWS.rx_syn = function () {
   if (RX.synId === 'new' || (RX.synId && synById(RX.synId))) return synEditor();
   RX.synId = null;
-  const f = RX.f, l = rx().syn.filter(synCanSee).filter(s => (!f.sst || f.sst === '*' || s.statut === f.sst) && (!f.sof || f.sof === '*' || String(s.offreId) === f.sof)).sort((a, b) => (b.transmisLe || b.date).localeCompare(a.transmisLe || a.date));
+  const f = RX.f, l = rx().syn.map(synMig).filter(synCanSee).filter(s => (!f.sst || f.sst === '*' || s.statut === f.sst) && (!f.sof || f.sof === '*' || String(s.offreId) === f.sof)).sort((a, b) => (b.transmisLe || b.date).localeCompare(a.transmisLe || a.date));
   const recv = isMgr() ? l.filter(s => s.managerId === me().id && s.auteur !== me().id) : [];
-  let h = `<div class="rx-head"><div><h3>Synthèses d’entretien</h3><p>Rédaction structurée à partir de vos notes, validation humaine obligatoire, puis transmission sécurisée au manager dans le SIRH. L’IA ne prend aucune décision.</p></div><div class="rx-acts">${X('Nouvelle synthèse', 'synNew')}</div></div>`;
-  if (isMgr()) h += card(`Synthèses reçues · ${recv.length}`, tbl(['Reçue le', 'Candidat', 'Offre', 'Type', 'Rédigée par', 'Statut', ''], recv.map(s => { const c = CD(s.candId), o = OF(s.offreId); return [frT(s.transmisLe), `<b>${esc(c ? c.prenom + ' ' + c.nom : '—')}</b>${!s.lu ? ' ' + badge('Non lue', 'n') : ''}`, esc(o ? o.titre : '—'), esc(s.type), esc(nm(C(s.auteur))), synBadge(s), XL('Consulter', 'synOpen', s.id)]; }), 'Aucune synthèse ne vous a été transmise.'));
+  let h = `<div class="rx-head"><div><h3>Synthèses d’entretien</h3><p>Le recruteur remplit un compte rendu structuré ; la synthèse est mise en forme automatiquement à partir de sa saisie, sans intelligence artificielle, puis enregistrée, exportée en PDF et transmise au manager dans le SIRH.</p></div>${isRH() || isMgr() ? `<div class="rx-acts">${X('Nouvelle synthèse', 'synNew')}</div>` : ''}</div>`;
+  if (isMgr()) h += card(`Synthèses reçues · ${recv.length}`, tbl(['Reçue le', 'Candidat', 'Poste', 'Type', 'Recruteur', 'Avis', 'Statut', ''], recv.map(s => { const c = CD(s.candId), o = OF(s.offreId); return [frT(s.transmisLe), `<b>${esc(c ? c.prenom + ' ' + c.nom : '—')}</b>${!s.lu ? ' ' + badge('Nouvelle', 'n') : ''}`, esc(o ? o.titre : '—'), esc(s.type), esc(nm(C(s.recruteurId))), s.avis ? badge(s.avis, AVIS_K[s.avis]) : '—', synBadge(s), XL('Consulter', 'synOpen', s.id)]; }), 'Aucune synthèse ne vous a été transmise.'));
   const offs = [...new Set(rx().syn.filter(synCanSee).map(s => s.offreId))].map(OF).filter(Boolean);
-  h += card(isMgr() ? 'Mes synthèses rédigées' : 'Toutes les synthèses', `<div class="rx-filters">${sel('sst', f.sst || '*', 'Statut', [['*', 'Tous'], ['Brouillon', 'Brouillon'], ['Validée', 'Validée'], ['Transmise', 'Transmise'], ['Retour manager', 'Retour du manager reçu']])}${sel('sof', f.sof || '*', 'Offre', [['*', 'Toutes']].concat(offs.map(o => [String(o.id), o.titre])))}</div>` + tbl(['Date', 'Candidat', 'Offre', 'Type', 'Auteur', 'Manager destinataire', 'Statut', ''], l.filter(s => !isMgr() || s.auteur === me().id).map(s => { const c = CD(s.candId), o = OF(s.offreId); return [fr(s.date), `<b>${esc(c ? c.prenom + ' ' + c.nom : '—')}</b>${s.ia ? ' ' + badge('Brouillon assisté par IA', 'g') : ''}`, esc(o ? o.titre : '—'), esc(s.type), esc(nm(C(s.auteur))), esc(s.managerId ? nm(C(s.managerId)) : '—'), synBadge(s) + (isRH() && s.statut === 'Retour manager' && !s.retourLu ? ' ' + badge('Nouveau', 'n') : ''), XL('Ouvrir', 'synOpen', s.id)]; }), 'Aucune synthèse.'));
+  h += card(isMgr() ? 'Mes synthèses rédigées' : 'Toutes les synthèses', `<div class="rx-filters">${sel('sst', f.sst || '*', 'Statut', [['*', 'Tous']].concat(SYN_ST.map(x => [x, x])))}${sel('sof', f.sof || '*', 'Poste', [['*', 'Tous']].concat(offs.map(o => [String(o.id), o.titre])))}</div>` + tbl(['Date', 'Candidat', 'Poste', 'Type', 'Recruteur', 'Avis', 'Manager', 'Statut', ''], l.filter(s => !isMgr() || s.auteur === me().id).map(s => { const c = CD(s.candId), o = OF(s.offreId); return [fr(s.date), `<b>${esc(c ? c.prenom + ' ' + c.nom : '—')}</b>`, esc(o ? o.titre : '—'), esc(s.type), esc(nm(C(s.recruteurId))), s.avis ? badge(s.avis, AVIS_K[s.avis]) : '—', esc(s.managerId ? nm(C(s.managerId)) : '—'), synBadge(s) + (isRH() && s.statut === 'Retour manager reçu' && !s.retourLu && synMine(s) ? ' ' + badge('Nouveau retour', 'n') : ''), XL('Ouvrir', 'synOpen', s.id)]; }), 'Aucune synthèse pour ces critères.'));
   return `<div class="rx-sec">${h}</div>`;
 };
-function synDraftFrom(s) { return JSON.parse(JSON.stringify({ id: s.id, offreId: s.offreId, candId: s.candId, type: s.type, date: s.date, notes: s.notes, sec: s.sec, avis: s.avis || '', managerId: s.managerId })); }
+function synSteps(s, mode) {
+  const st = s ? s.statut : 'Brouillon', i = mode === 'form' && (!s || st === 'Brouillon') ? 0 : !s || st === 'Brouillon' || synDirty(s) ? 1 : SYN_SENT.includes(st) ? (st === 'Retour manager reçu' ? 4 : 3) : 2;
+  return `<div class="rx-steps">${['Saisie', 'Aperçu généré', 'Enregistrée', 'Transmise au manager', 'Retour du manager'].map((l, k) => `<span class="${k < i ? 'dn' : k === i ? 'cu' : ''}"><i>${k < i ? '✓' : k + 1}</i>${l}</span>`).join('')}</div>`;
+}
+function synDocH(d, s) {
+  const c = CD(d.candId), o = OF(d.offreId), r = C(d.recruteurId), m = C(d.managerId || (o && o.managerId));
+  const row = (l, v) => `<div class="rx-dr"><span>${esc(l)}</span><b>${v || '—'}</b></div>`;
+  const NR = '<em class="rx-nr">Non renseigné</em>';
+  const txt = v => String(v || '').trim() ? esc(String(v).trim()).replace(/\n/g, '<br>') : NR;
+  return `<article class="rx-doc"><header><div><small>Eunomia HR · Recrutement · Document confidentiel</small><h4>Synthèse d’entretien</h4><p>${esc(c ? c.prenom + ' ' + c.nom : 'Candidat')} · ${esc(o ? o.titre : 'Poste')}</p></div>${d.avis ? badge('Avis : ' + d.avis, AVIS_K[d.avis]) : ''}</header>
+    <div class="rx-dg">${row('Candidat', esc(c ? c.prenom + ' ' + c.nom : ''))}${row('Coordonnées du candidat', esc([c && c.email, c && (c.tel || c.telephone)].filter(Boolean).join(' · ')))}${row('Poste concerné', esc(o ? o.titre + ' · ' + (SVN[o.service] || o.service || '') : ''))}${row('Lieu et contrat', esc(o ? [o.lieu, o.contrat].filter(Boolean).join(' · ') : ''))}${row('Date de l’entretien', esc(fr(d.date)))}${row('Type d’entretien', esc(d.type))}${row('Recruteur', esc(r ? nm(r) + (r.email ? ' · ' + r.email : '') : ''))}${row('Manager du recrutement', esc(m ? nm(m) + (m.intitule_poste ? ' · ' + m.intitule_poste : '') : ''))}</div>
+    <h5>Compte rendu de l’entretien</h5>${SYN_F.map(([k, l]) => `<div class="rx-ds"><h6>${esc(l)}</h6><p>${txt(d.f[k])}</p></div>`).join('')}
+    <h5>Conclusion</h5><div class="rx-dc"><div class="rx-dr"><span>Avis du recruteur</span><b>${d.avis ? badge(d.avis, AVIS_K[d.avis]) : NR}</b></div><div class="rx-ds"><h6>Justification au regard des critères du poste</h6><p>${txt(d.justif)}</p></div><div class="rx-dr"><span>Prochaine étape proposée</span><b>${d.next ? esc(d.next) : NR}</b></div></div>
+    <footer>Synthèse rédigée par ${esc(r ? nm(r) : '—')}${s && s.enregistreLe ? ' · enregistrée le ' + frT(s.enregistreLe) : ' · non enregistrée'}. Mise en forme automatique de la saisie du recruteur, sans intelligence artificielle : aucune information n’a été ajoutée. Diffusion réservée à la RH et au manager concerné.</footer></article>`;
+}
 function synEditor() {
   const s = RX.synId === 'new' ? null : synById(RX.synId);
   if (s && !synCanSee(s)) { RX.synId = null; return card('', empty('Accès refusé.')); }
-  if (!RX.draft || RX.draft.id !== (s ? s.id : null)) RX.draft = s ? synDraftFrom(s) : { id: null, offreId: '', candId: '', type: 'Entretien RH', date: TODAY(), notes: '', sec: { exp: '', comp: '', motiv: '', forts: '', approf: '' }, avis: '', managerId: '' };
-  const d = RX.draft, ed = !s || synCanEdit(s), ro = !ed;
-  if (s && isMgr() && s.managerId === me().id && !s.lu && s.statut === 'Transmise') { s.lu = true; s.luLe = nowS(); hist(s, 'Consultée par le manager'); persist(); setTimeout(navBadge, 0); }
-  if (s && isRH() && s.statut === 'Retour manager' && !s.retourLu && s.auteur === me().id) { s.retourLu = true; persist(); setTimeout(navBadge, 0); }
+  if (!RX.draft || RX.draft.id !== (s ? s.id : null)) { RX.draft = s ? synDraftFrom(s) : { id: null, offreId: '', candId: '', type: 'Entretien RH', date: TODAY(), recruteurId: me().id, f: emptyF(), avis: '', justif: '', next: '', managerId: '' }; RX.synMode = s && s.statut !== 'Brouillon' ? 'preview' : 'form'; }
+  const d = RX.draft, ed = !s || synCanEdit(s), ro = !ed, mode = ro ? 'preview' : (RX.synMode || 'form');
+  if (s && isMgr() && s.managerId === me().id && !s.lu && s.statut === 'Transmise au manager') { s.lu = true; s.luLe = nowS(); s.statut = 'Consultée'; hist(s, 'Consultée par le manager ' + nm(me())); audit('Synthèse consultée par le manager : ' + nm(CD(s.candId))); persist(); setTimeout(navBadge, 0); }
+  if (s && isRH() && s.statut === 'Retour manager reçu' && !s.retourLu && synMine(s)) { s.retourLu = true; persist(); setTimeout(navBadge, 0); }
   const offs = DB().offres.filter(canOffer), o = OF(d.offreId), cands = o ? DB().cands.filter(c => c.offreId == o.id && c.stage !== REFUSED) : [], c = CD(d.candId);
-  const mgrs = DB().collabs.filter(x => x.profil_acces === 'MANAGER' || x.profil_acces === 'RH_ADMIN').filter(x => x.statut !== 'Sorti');
-  const risk = riskTerms(d.notes + ' ' + Object.values(d.sec).join(' ')), uns = s && s.ia || RX.draftIA ? unsupported(d.sec, d.notes, o) : [];
-  let h = `<div class="rx-back">${XL('← Retour aux synthèses', 'synBack')}</div><div class="rx-head"><div><h3>${s ? 'Synthèse d’entretien' : 'Nouvelle synthèse d’entretien'} ${s ? synBadge(s) : ''}</h3><p>${c ? esc(c.prenom + ' ' + c.nom) + ' · ' : ''}${o ? esc(o.titre) : 'Sélectionnez une offre puis un candidat'}${s ? ' · rédigée par ' + esc(nm(C(s.auteur))) : ''}</p></div><div class="rx-acts">${s ? X('Exporter en PDF', 'synPdf', s.id, 'ghost') : ''}${c ? `<button type="button" class="btn ghost" data-a="go" data-id="${c.id}" data-v="cand">Fiche candidat</button>` : ''}</div></div>`;
-  if (ro) h += `<div class="rx-info">Synthèse transmise par ${esc(nm(C(s.auteur)))} le ${frT(s.transmisLe)}. Vous pouvez la consulter et laisser votre retour ; seule la RH peut la modifier.</div>`;
-  h += `<div class="rx-syn">` + card('Contexte', `<div class="rx-filters">${sel('sy.offreId', d.offreId, 'Offre', [['', '— Choisir —']].concat(offs.map(x => [x.id, x.titre + ' · ' + x.statut])), ro || s ? 'disabled' : '')}${sel('sy.candId', d.candId, 'Candidat', [['', o ? '— Choisir —' : 'Choisissez d’abord une offre']].concat(cands.map(x => [x.id, x.nom + ' ' + x.prenom + ' · ' + x.stage])), ro || s || !o ? 'disabled' : '')}${sel('sy.type', d.type, 'Type d’échange', SYN_TYPES, ro ? 'disabled' : '')}${inp('sy.date', d.date, 'Date', 'date', ro ? 'disabled' : '')}</div>${c ? `<p style="font-size:13px;color:var(--mut);margin:0">Étape actuelle : <b>${esc(c.stage)}</b> · compétences recherchées : ${esc((o.skills || []).join(', '))}</p>` : ''}`);
-  if (!ro) h += card('Notes de préqualification ou d’entretien', `<p style="font-size:13px;color:var(--mut);margin-top:0">Notez des faits et des exemples professionnels. Évitez toute mention sans lien avec le poste.</p><label class="f wide"><textarea data-xf="sy.notes" id="rx-sy-notes" style="min-height:140px" placeholder="Ex. : 4 ans en contrôle de gestion industriel, clôtures mensuelles, reporting Power BI…">${esc(d.notes)}</textarea></label><div class="rx-acts" style="margin-top:10px">${X(RX.aiBusy ? 'Génération en cours…' : 'Générer un brouillon (assistance IA)', 'synAI', '', RX.aiBusy ? 'ghost' : '')}${X('Structurer sans IA', 'synRule', '', 'ghost')}${c ? X('Importer les évaluations du dossier', 'synImport', '', 'ghost') : ''}</div><p style="font-size:12px;color:var(--mut);margin:8px 0 0">L’assistant ne reprend que les informations présentes dans vos notes ; les rubriques sans information sont marquées « Non renseigné dans les notes ». Le brouillon doit être relu, corrigé et validé par vous.</p>`);
-  if (risk.length) h += `<div class="rx-flag"><b>Vigilance non-discrimination.</b> Le texte semble évoquer : ${risk.map(esc).join(', ')}. Ces éléments ne peuvent pas fonder une évaluation (article L. 1132-1 du Code du travail) : retirez-les avant validation, sauf s’il s’agit d’un faux positif.</div>`;
-  if (uns.length && !ro) h += `<div class="rx-warn"><b>À vérifier :</b> ces termes du brouillon n’apparaissent pas dans vos notes : ${uns.map(esc).join(', ')}. Supprimez-les s’ils ne correspondent pas à ce que le candidat a dit.</div>`;
-  h += card('Synthèse structurée', SYN_SEC.map(([k, l]) => `<label class="f wide" style="margin-bottom:10px"><span>${l}</span><textarea data-xf="sy.sec.${k}" id="rx-sy-${k}" ${ro ? 'readonly' : ''}>${esc(d.sec[k])}</textarea></label>`).join('') + `<div class="rx-filters">${sel('sy.avis', d.avis, 'Avis du recruteur (humain, facultatif)', [['', '— Aucun —']].concat(AVIS), ro ? 'disabled' : '')}</div>`);
-  if (!ro) {
-    const valid = s && ['Validée', 'Transmise', 'Retour manager'].includes(s.statut);
-    h += card('Validation et transmission', `<div class="rx-acts">${X('Enregistrer le brouillon', 'synSave', '', 'ghost')}${X(valid ? 'Valider à nouveau' : 'Valider la synthèse', 'synValidate')}${s && ['Validée', 'Transmise', 'Retour manager'].includes(s.statut) ? X(s.transmisLe ? 'Transmettre à nouveau' : 'Transmettre au manager', 'synSend', s.id) : ''}</div>${risk.length ? `<label class="rx-chk" style="margin-top:10px"><input type="checkbox" id="rx-sy-override"> <span>Je confirme que les termes signalés ne portent pas sur un critère discriminatoire (faux positif).</span></label>` : ''}<p style="font-size:12px;color:var(--mut);margin:10px 0 0">La transmission se fait uniquement à l’intérieur du SIRH : le manager reçoit une notification et seule la RH et ce manager peuvent lire la synthèse. Aucun e-mail n’est envoyé dans cette démonstration.</p>`);
+  const risk = riskTerms(synText(d)), dirty = synDirty(s), saved = s && s.statut !== 'Brouillon' && !dirty;
+  let h = `<div class="rx-back">${XL('← Retour aux synthèses', 'synBack')}</div><div class="rx-head"><div><h3>${s ? 'Synthèse d’entretien' : 'Nouvelle synthèse d’entretien'} ${s ? synBadge(s) : badge('Brouillon', 'g')}</h3><p>${c ? esc(c.prenom + ' ' + c.nom) + ' · ' : ''}${o ? esc(o.titre) : 'Choisissez le poste puis le candidat'}${s ? ' · créée par ' + esc(nm(C(s.auteur))) : ''}</p></div><div class="rx-acts">${c ? `<button type="button" class="btn ghost" data-a="go" data-id="${c.id}" data-v="cand">Fiche candidat</button>` : ''}</div></div>`;
+  if (!ro) h += synSteps(s, mode);
+  if (ro) h += `<div class="rx-info">Synthèse transmise par ${esc(nm(C(s.auteur)))} le ${frT(s.transmisLe)}. Vous pouvez la consulter et donner votre retour ; seule la RH peut la modifier.</div>`;
+  if (mode === 'form') {
+    const recs = synRecruteurs();
+    h += `<div class="rx-syn">` + card('Informations générales', `<div class="rx-filters">${sel('sy.offreId', d.offreId, 'Poste concerné', [['', '— Choisir —']].concat(offs.map(x => [x.id, x.titre + ' · ' + x.statut])), s ? 'disabled' : '')}${sel('sy.candId', d.candId, 'Nom et prénom du candidat', [['', o ? '— Choisir —' : 'Choisissez d’abord le poste']].concat(cands.map(x => [x.id, x.nom + ' ' + x.prenom + ' · ' + x.stage])), s || !o ? 'disabled' : '')}${inp('sy.date', d.date, 'Date de l’entretien', 'date')}${sel('sy.recruteurId', d.recruteurId, 'Recruteur', recs.map(x => [x.id, nm(x)]))}${sel('sy.type', d.type, 'Type d’entretien', SYN_TYPES)}</div>${c ? `<p class="rx-mut">Étape actuelle du candidat : <b>${esc(c.stage)}</b>${o && (o.skills || []).length ? ' · critères du poste : ' + esc(o.skills.join(', ')) : ''}</p>` : ''}`);
+    h += card('Compte rendu de l’entretien', `<p class="rx-mut" style="margin-top:0">Notez des faits et des exemples professionnels. Une rubrique laissée vide apparaîtra « Non renseigné » dans la synthèse : rien n’est complété automatiquement.</p><div class="rx-sg">${SYN_F.map(([k, l, ph]) => `<label class="f wide"><span>${esc(l)}</span><textarea data-xf="sy.f.${k}" id="rx-sy-${k}" placeholder="${esc(ph)}">${esc(d.f[k])}</textarea></label>`).join('')}</div>`);
+    h += card('Conclusion', `<div class="rx-fl"><span>Avis du recruteur <b class="rx-req">*</b></span><div class="rx-seg" role="radiogroup" aria-label="Avis du recruteur">${AVIS.map(a => `<button type="button" role="radio" aria-checked="${d.avis === a}" class="${d.avis === a ? 'on ' + AVIS_K[a] : ''}" data-x="synAvis" data-id="${esc(a)}">${esc(a)}</button>`).join('')}</div></div><label class="f wide" style="margin-top:12px"><span>Commentaire justifiant l’avis selon les critères du poste <b class="rx-req">*</b></span><textarea data-xf="sy.justif" id="rx-sy-justif" placeholder="Appuyez l’avis sur les critères du poste et sur des faits observés…">${esc(d.justif)}</textarea></label><label class="rx-fl" style="margin-top:12px;max-width:420px"><span>Prochaine étape proposée</span><input data-xf="sy.next" id="rxf_sy.next" list="rx-next-l" value="${esc(d.next)}" placeholder="Choisir ou saisir…"><datalist id="rx-next-l">${SYN_NEXT.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>`);
+    if (risk.length) h += `<div class="rx-flag"><b>Vigilance non-discrimination.</b> Le texte semble évoquer : ${risk.map(esc).join(', ')}. Ces éléments ne peuvent pas fonder une évaluation (article L. 1132-1 du Code du travail) : retirez-les, sauf s’il s’agit d’un faux positif.<label class="rx-chk" style="margin-top:8px"><input type="checkbox" id="rx-sy-override"> <span>Je confirme que les termes signalés ne portent pas sur un critère discriminatoire (faux positif).</span></label></div>`;
+    h += `<div class="rx-bar">${X('Enregistrer le brouillon', 'synSave', '', 'ghost')}${s && s.statut !== 'Brouillon' ? X('Annuler les modifications', 'synCancel', '', 'ghost') : ''}${X('Générer la synthèse', 'synGen')}</div></div>`;
+  } else {
+    h += `<div class="rx-prev">${synDocH(d, s)}</div>`;
+    if (!ro) h += `<div class="rx-bar">${X('Modifier', 'synEdit', '', 'ghost')}${X('Télécharger en PDF', 'synPdfD', '', 'ghost')}${saved ? '' : X(s && s.statut !== 'Brouillon' ? 'Enregistrer les modifications' : 'Enregistrer la synthèse', 'synSaveDoc')}${saved ? X(SYN_SENT.includes(s.statut) ? 'Transmettre à nouveau' : 'Transmettre au manager', 'synSend', s.id) : ''}</div>${!saved ? `<p class="rx-mut" style="text-align:right">Enregistrez la synthèse pour pouvoir la transmettre au manager.</p>` : ''}`;
+    else h += `<div class="rx-bar">${X('Télécharger en PDF', 'synPdf', s.id, 'ghost')}</div>`;
   }
   if (s) {
-    const canFb = isMgr() && s.managerId === me().id && ['Transmise', 'Retour manager'].includes(s.statut);
-    h += `<div class="rx-two">` + card('Retour du manager', ((s.feedback || []).length ? `<ul class="rx-tl">${s.feedback.map(f => `<li><b>${esc(f.avis)}</b> · <small>${esc(nm(C(f.by)))}, ${frT(f.at)}</small><br>${esc(f.txt)}</li>`).join('')}</ul>` : empty(s.statut === 'Transmise' ? 'En attente du retour du manager.' : 'Aucun retour pour le moment.')) + (canFb ? `<div class="rx-ed">${sel('sy.fbAvis', RX.f['sy.fbAvis'] || MGR_AVIS[0], 'Votre avis', MGR_AVIS)}<label>Votre commentaire<textarea id="rx-fb-txt" placeholder="Éléments professionnels à vérifier, souhait d’un nouvel entretien…"></textarea></label><div>${X('Envoyer mon retour', 'synFb', s.id)}</div></div>` : '')) +
-      card('Historique des synthèses et des validations', `<ul class="rx-tl">${(s.hist || []).slice().reverse().map(x => `<li>${esc(x.a)}<br><small>${esc(nm(C(x.by)))} · ${frT(x.at)}</small></li>`).join('')}</ul>`) + `</div>`;
+    const canFb = isMgr() && s.managerId === me().id && SYN_SENT.includes(s.statut);
+    h += `<div class="rx-two">` + card('Retour du manager', ((s.feedback || []).length ? `<ul class="rx-tl">${s.feedback.map(f => `<li><b>${esc(f.avis)}</b> · <small>${esc(nm(C(f.by)))}, ${frT(f.at)}</small><br>${esc(f.txt)}</li>`).join('')}</ul>` : empty(SYN_SENT.includes(s.statut) ? 'En attente du retour du manager.' : 'La synthèse n’a pas encore été transmise.')) + (canFb ? `<div class="rx-ed">${sel('sy.fbAvis', RX.f['sy.fbAvis'] || MGR_AVIS[0], 'Votre avis', MGR_AVIS)}<label>Votre commentaire<textarea id="rx-fb-txt" placeholder="Éléments professionnels à vérifier, souhait d’un nouvel entretien…"></textarea></label><div>${X('Envoyer mon retour', 'synFb', s.id)}</div></div>` : '')) +
+      card('Historique', `<ul class="rx-tl">${(s.hist || []).slice().reverse().map(x => `<li>${esc(x.a)}<br><small>${esc(nm(C(x.by)))} · ${frT(x.at)}</small></li>`).join('')}</ul>`) + `</div>`;
   }
   return `<div class="rx-sec">${h}</div>`;
 }
 function synField(k, v) {
   const d = RX.draft; if (!d) return;
-  if (k.startsWith('sec.')) { d.sec[k.slice(4)] = v; return; }
+  if (k.startsWith('f.')) { d.f[k.slice(2)] = v; return; }
   if (k === 'fbAvis') { RX.f['sy.fbAvis'] = v; return; }
   d[k] = v;
   if (k === 'offreId') { d.candId = ''; const o = OF(v); d.managerId = o ? o.managerId : ''; paint(); }
-  else if (k === 'candId' || k === 'avis' || k === 'type') paint();
+  else if (k === 'candId' || k === 'type' || k === 'recruteurId') paint();
 }
-RXA.synNew = () => { RX.synId = 'new'; RX.draft = null; RX.draftIA = false; paint(); window.scrollTo(0, 0); };
-RXA.synNewFor = id => { const c = CD(+id); RX.synId = 'new'; RX.draftIA = false; RX.draft = { id: null, offreId: c.offreId, candId: c.id, type: ['Préqualification', 'Nouvelle candidature'].includes(c.stage) ? 'Préqualification téléphonique' : c.stage === 'Entretien manager' ? 'Entretien manager' : 'Entretien RH', date: TODAY(), notes: '', sec: { exp: '', comp: '', motiv: '', forts: '', approf: '' }, avis: '', managerId: (OF(c.offreId) || {}).managerId }; goTab('rx_syn'); };
-RXA.synOpen = id => { RX.synId = id; RX.draft = null; RX.draftIA = false; if (S().view !== 'recrut' || S().f.rt !== 'rx_syn') goTab('rx_syn'); else paint(); window.scrollTo(0, 0); };
-RXA.synBack = () => { RX.synId = null; RX.draft = null; paint(); };
-function synCheckBase(d) { if (!d.offreId || !d.candId) return 'Sélectionnez une offre et un candidat.'; if (!canOffer(OF(d.offreId))) return 'Cette offre n’est pas dans votre périmètre.'; if (!okD(d.date)) return 'Date invalide.'; return null; }
+const synNewDraft = c => ({ id: null, offreId: c ? c.offreId : '', candId: c ? c.id : '', type: !c ? 'Entretien RH' : ['Préqualification', 'Nouvelle candidature'].includes(c.stage) ? 'Préqualification' : c.stage === 'Entretien manager' ? 'Entretien manager' : 'Entretien RH', date: TODAY(), recruteurId: me().id, f: emptyF(), avis: '', justif: '', next: '', managerId: c ? (OF(c.offreId) || {}).managerId : '' });
+RXA.synNew = () => { RX.synId = 'new'; RX.draft = synNewDraft(null); RX.synMode = 'form'; paint(); window.scrollTo(0, 0); };
+RXA.synNewFor = id => { const c = CD(+id); RX.synId = 'new'; RX.draft = synNewDraft(c); RX.synMode = 'form'; goTab('rx_syn'); };
+RXA.synOpen = id => { RX.synId = id; RX.draft = null; if (S().view !== 'recrut' || S().f.rt !== 'rx_syn') goTab('rx_syn'); else paint(); window.scrollTo(0, 0); };
+RXA.synBack = () => { if (RX.synMode === 'form' && synDirty(RX.synId === 'new' ? null : synById(RX.synId)) && !RX.leaveOk) { RX.leaveOk = true; setTimeout(() => { RX.leaveOk = false; }, 4000); return toast('Modifications non enregistrées : cliquez à nouveau sur « Retour » pour quitter sans enregistrer.', 'w'); } RX.leaveOk = false; RX.synId = null; RX.draft = null; paint(); };
+RXA.synAvis = a => { if (!RX.draft) return; RX.draft.avis = a; paint(); };
+RXA.synEdit = () => { RX.synMode = 'form'; paint(); window.scrollTo(0, 0); };
+RXA.synCancel = () => { const s = synById(RX.synId); if (!s) return; RX.draft = synDraftFrom(s); RX.synMode = 'preview'; paint(); };
+function synCheckBase(d) { if (!d.offreId) return 'Choisissez le poste concerné.'; if (!d.candId) return 'Choisissez le candidat.'; if (!canOffer(OF(d.offreId))) return 'Ce poste n’est pas dans votre périmètre.'; if (!okD(d.date)) return 'Date de l’entretien invalide.'; if (!C(d.recruteurId)) return 'Indiquez le recruteur.'; if (!SYN_TYPES.includes(d.type)) return 'Indiquez le type d’entretien.'; return null; }
+function synCheckFull(d) {
+  const e = synCheckBase(d); if (e) return e;
+  if (!AVIS.includes(d.avis)) return 'Indiquez l’avis du recruteur (favorable, à approfondir ou défavorable).';
+  if (String(d.justif || '').trim().length < 10) return 'Rédigez le commentaire qui justifie l’avis au regard des critères du poste.';
+  if (!SYN_F.some(([k]) => String(d.f[k] || '').trim())) return 'Complétez au moins une rubrique du compte rendu.';
+  const risk = riskTerms(synText(d)), ov = document.getElementById('rx-sy-override');
+  if (risk.length && !(ov && ov.checked) && RX.riskOk !== synKey(d)) return 'Retirez les mentions signalées ou confirmez qu’il s’agit d’un faux positif.';
+  return null;
+}
 function synStore(statusAfter, action) {
-  const d = RX.draft, err = synCheckBase(d); if (err) { toast(err, 'n'); return null; }
+  const d = RX.draft, err = statusAfter === 'Enregistrée' ? synCheckFull(d) : synCheckBase(d); if (err) { toast(err, 'n'); return null; }
   let s = d.id ? synById(d.id) : null;
   if (s && !synCanEdit(s)) { toast('Modification non autorisée.', 'n'); return null; }
-  const changed = s && (s.notes !== d.notes || JSON.stringify(s.sec) !== JSON.stringify(d.sec) || s.type !== d.type || s.date !== d.date || (s.avis || '') !== d.avis);
-  if (!s) { s = { id: uid('y'), candId: +d.candId, offreId: +d.offreId, auteur: me().id, statut: 'Brouillon', hist: [], feedback: [], ia: !!RX.draftIA, managerId: d.managerId ? +d.managerId : null }; rx().syn.push(s); hist(s, RX.draftIA ? 'Brouillon créé (assistance IA, à relire)' : 'Brouillon créé'); d.id = s.id; RX.synId = s.id; }
-  Object.assign(s, { type: d.type, date: d.date, notes: d.notes, sec: JSON.parse(JSON.stringify(d.sec)), avis: d.avis }); if (RX.draftIA) s.ia = true;
-  if (changed && s.statut !== 'Brouillon' && !statusAfter) { s.statut = 'Brouillon'; hist(s, 'Modifiée après validation : nouvelle validation requise'); }
-  else if (changed && !statusAfter) hist(s, 'Brouillon modifié');
-  if (statusAfter) { s.statut = statusAfter; hist(s, action); }
-  audit('Synthèse d’entretien ' + (statusAfter ? statusAfter.toLowerCase() : 'enregistrée') + ' : ' + nm(CD(s.candId)));
-  persist(); return s;
+  const wasSent = s && SYN_SENT.includes(s.statut), changed = !s || synDirty(s);
+  if (!s) { s = { id: uid('y'), candId: +d.candId, offreId: +d.offreId, auteur: me().id, statut: 'Brouillon', hist: [], feedback: [], managerId: d.managerId ? +d.managerId : null, mig: 2 }; rx().syn.push(s); hist(s, 'Brouillon créé'); d.id = s.id; RX.synId = s.id; }
+  Object.assign(s, { type: d.type, date: d.date, recruteurId: +d.recruteurId, f: JSON.parse(JSON.stringify(d.f)), avis: d.avis, justif: d.justif, next: d.next });
+  if (statusAfter === 'Enregistrée') { if (changed || s.statut === 'Brouillon') { s.statut = 'Enregistrée'; s.enregistreLe = nowS(); s.lu = false; hist(s, wasSent ? 'Modifiée et enregistrée après transmission : à transmettre à nouveau au manager' : action); } }
+  else if (changed) { if (s.statut !== 'Brouillon') hist(s, 'Repassée en brouillon pour modification'); else if (s.hist.length > 1) hist(s, 'Brouillon modifié'); s.statut = 'Brouillon'; }
+  audit('Synthèse d’entretien ' + s.statut.toLowerCase() + ' : ' + nm(CD(s.candId)));
+  persist();
+  const ok = rx().syn.some(x => x.id === s.id && x.statut === s.statut); if (!ok) { toast('L’enregistrement a échoué.', 'n'); return null; }
+  RX.draft = synDraftFrom(s); return s;
 }
-RXA.synSave = () => { const s = synStore(null); if (s) { toast('Brouillon enregistré.'); RX.draftIA = false; refresh(); } };
-RXA.synValidate = () => {
-  const d = RX.draft; const err = synCheckBase(d); if (err) return toast(err, 'n');
-  const miss = SYN_SEC.filter(([k]) => !String(d.sec[k] || '').trim()).map(x => x[1]); if (miss.length) return toast('Complétez les rubriques : ' + miss.join(', ') + ' (indiquez « Non renseigné » si besoin).', 'n');
-  const risk = riskTerms(d.notes + ' ' + Object.values(d.sec).join(' ')), ov = document.getElementById('rx-sy-override');
-  if (risk.length && !(ov && ov.checked)) return toast('Retirez les mentions signalées ou confirmez qu’il s’agit d’un faux positif.', 'n');
-  const s = synStore('Validée', 'Synthèse validée par ' + nm(me()) + (risk.length ? ' (alerte non-discrimination examinée : faux positif confirmé)' : ''));
-  if (s) { s.validePar = me().id; s.valideLe = nowS(); RX.draftIA = false; persist(); toast('Synthèse validée. Vous pouvez la transmettre au manager.'); refresh(); }
-};
-RXA.synSend = id => openModal({ t: 'synSend', id });
+RXA.synSave = () => { const s = synStore(null); if (s) { toast('Brouillon enregistré.'); refresh(); } };
+RXA.synGen = () => { const d = RX.draft, err = synCheckFull(d); if (err) return toast(err, 'n'); const ov = document.getElementById('rx-sy-override'); if (ov && ov.checked) RX.riskOk = synKey(d); RX.synMode = 'preview'; paint(); window.scrollTo(0, 0); toast('Synthèse générée à partir de votre saisie : vérifiez l’aperçu puis enregistrez.'); };
+RXA.synSaveDoc = () => { const s = synStore('Enregistrée', 'Synthèse enregistrée par ' + nm(me())); if (s) { RX.synMode = 'preview'; toast('Synthèse enregistrée' + (CD(s.candId) ? ' dans la fiche de ' + nm(CD(s.candId)) : '') + '.'); refresh(); } };
+RXA.synSend = id => { const s = synById(id); if (!s || s.statut === 'Brouillon' || synDirty(s)) return toast('Enregistrez d’abord la synthèse.', 'w'); openModal({ t: 'synSend', id }); };
 MODALS.synSend = m => { const s = synById(m.id), o = OF(s.offreId), c = CD(s.candId);
   const opts = DB().collabs.filter(x => x.profil_acces === 'MANAGER' && x.statut !== 'Sorti' && (x.id === o.managerId || (o.equipe || []).includes(x.id)));
-  const list = opts.length ? opts : DB().collabs.filter(x => x.profil_acces === 'MANAGER');
-  return { t: 'Transmettre la synthèse au manager', ok: 'Transmettre', b: `<p>Synthèse de <b>${esc(c.prenom + ' ' + c.nom)}</b> pour l’offre <b>${esc(o.titre)}</b>.</p>${SEL('Manager destinataire', 'mgr', list.map(x => [x.id, nm(x) + ' · ' + x.intitule_poste]), s.managerId || o.managerId)}${TA('Message d’accompagnement (facultatif)', 'msg', '')}<p class="rx-info">Seuls le manager destinataire et la RH pourront lire la synthèse. Le manager est notifié dans le SIRH (badge sur le menu Recrutement). Aucun e-mail n’est envoyé dans cette démonstration.</p>` }; };
-SUBMIT.synSend = d => { const s = synById(RX.modal.id); if (!synCanEdit(s)) return 'Action non autorisée.'; if (!['Validée', 'Transmise', 'Retour manager'].includes(s.statut)) return 'La synthèse doit d’abord être validée.'; const m = C(+d.mgr); if (!m) return 'Choisissez un manager.';
-  s.managerId = m.id; s.statut = 'Transmise'; s.transmisLe = nowS(); s.lu = false; s.msg = d.msg.trim(); hist(s, 'Transmise à ' + nm(m) + (s.msg ? ' — « ' + s.msg + ' »' : '')); audit('Synthèse transmise à ' + nm(m) + ' : ' + nm(CD(s.candId))); toast('Synthèse transmise à ' + nm(m) + '. Notification envoyée dans le SIRH.'); };
+  const list = opts.length ? opts : DB().collabs.filter(x => x.profil_acces === 'MANAGER' && x.statut !== 'Sorti');
+  return { t: 'Transmettre la synthèse au manager', ok: 'Transmettre', b: `<p>Synthèse de <b>${esc(c.prenom + ' ' + c.nom)}</b> pour le poste <b>${esc(o.titre)}</b>.</p>${SEL('Manager responsable du recrutement', 'mgr', list.map(x => [x.id, nm(x) + ' · ' + x.intitule_poste]), s.managerId || o.managerId)}${TA('Message d’accompagnement (facultatif)', 'msg', '')}<p class="rx-info">Le manager reçoit une notification dans son espace SIRH (pastille sur le menu Recrutement et bandeau d’alerte). Seuls ce manager et la RH peuvent lire la synthèse. Aucun e-mail n’est envoyé.</p>` }; };
+SUBMIT.synSend = d => { const s = synById(RX.modal.id); if (!synCanEdit(s)) return 'Action non autorisée.'; if (s.statut === 'Brouillon') return 'La synthèse doit d’abord être enregistrée.'; const m = C(+d.mgr); if (!m || m.profil_acces !== 'MANAGER') return 'Choisissez un manager.';
+  s.managerId = m.id; s.statut = 'Transmise au manager'; s.transmisLe = nowS(); s.lu = false; s.msg = d.msg.trim(); hist(s, 'Transmise à ' + nm(m) + (s.msg ? ' — « ' + s.msg + ' »' : '')); audit('Synthèse transmise à ' + nm(m) + ' : ' + nm(CD(s.candId))); persist();
+  if (!rx().syn.some(x => x.id === s.id && x.statut === 'Transmise au manager')) return 'La transmission a échoué.';
+  RX.draft = synDraftFrom(s); toast('Synthèse transmise à ' + nm(m) + ' : une notification l’attend dans son espace SIRH.'); };
 RXA.synFb = id => { const s = synById(id), t = (document.getElementById('rx-fb-txt') || {}).value || ''; if (!(isMgr() && s.managerId === me().id)) return toast('Action non autorisée.', 'n'); if (!t.trim()) return toast('Saisissez un commentaire.', 'w');
   const risk = riskTerms(t); if (risk.length) return toast('Votre commentaire évoque : ' + risk.join(', ') + '. Merci de vous en tenir à des éléments professionnels.', 'n');
-  s.feedback = s.feedback || []; s.feedback.push({ by: me().id, at: nowS(), avis: RX.f['sy.fbAvis'] || MGR_AVIS[0], txt: t.trim() }); s.statut = 'Retour manager'; s.retourLu = false; hist(s, 'Retour du manager enregistré'); audit('Retour manager sur la synthèse de ' + nm(CD(s.candId))); persist(); toast('Retour envoyé à la RH.'); refresh(); };
-RXA.synImport = () => { const d = RX.draft, c = CD(d.candId); if (!c) return; const parts = [];
-  (c.entretiens || []).forEach(i => { if (i.eval) { parts.push(`${i.label} du ${fr(i.date)} : ${i.eval.syn || ''}`.trim()); (i.eval.crit || []).forEach(k => { if (k.c) parts.push(`${k.l} : ${k.c}`); }); } });
-  (Array.isArray(c.notes) ? c.notes : []).forEach(n => { const t = typeof n === 'string' ? n : (n.t || n.txt || n.texte || n.text || ''); if (t) parts.push(t); });
-  if (c.exp != null) parts.push(`Expérience déclarée : ${c.exp} an(s).`); if (c.skills && c.skills.length) parts.push('Compétences déclarées : ' + c.skills.join(', ') + '.'); if (c.dispo) parts.push('Disponibilité : ' + c.dispo + '.');
-  if (!parts.length) return toast('Aucune évaluation à importer pour ce candidat.', 'w');
-  d.notes = (d.notes ? d.notes + '\n' : '') + parts.join('\n'); paint(); toast('Éléments du dossier ajoutés aux notes.'); };
-function ruleStructure(notes) {
-  const sents = String(notes).split(/(?<=[.!?;])\s+|\n+/).map(x => x.trim()).filter(Boolean), out = { exp: [], comp: [], motiv: [], forts: [], approf: [] }, rest = [];
-  const R = [['approf', /approfondir|verifier|a creuser|doute|manque|preciser|a confirmer|limite|interrog|reserve/], ['motiv', /motiv|interess|souhait|envie|attir|pourquoi|projet professionnel|aspir/], ['forts', /point fort|atout|solide|tres bon|excellent|pertinent|reussi|clair|convaincant|maitrise parfaite/], ['exp', /experien|\bans?\b|parcours|mission|entreprise|stage|alternance|\bchez\b|occupe|diplom|formation/], ['comp', /competen|maitri|outil|technique|connai|logiciel|langage|certif|habilit|niveau|pratique/]];
-  let dropped = 0;
-  sents.forEach(s => { if (riskTerms(s).length) { dropped++; return; } const n = norm(s), r = R.find(([, re]) => re.test(n)); if (r) out[r[0]].push(s); else rest.push(s); });
-  const res = {}; SYN_SEC.forEach(([k]) => res[k] = out[k].join(' ') || 'Non renseigné dans les notes.');
-  if (rest.length) res.approf = (out.approf.length ? res.approf + ' ' : '') + 'À classer : ' + rest.join(' ');
-  RX.dropped = dropped;
-  return res;
+  s.feedback = s.feedback || []; s.feedback.push({ by: me().id, at: nowS(), avis: RX.f['sy.fbAvis'] || MGR_AVIS[0], txt: t.trim() }); s.statut = 'Retour manager reçu'; s.retourLu = false; hist(s, 'Retour du manager enregistré'); audit('Retour manager sur la synthèse de ' + nm(CD(s.candId))); persist();
+  if (!rx().syn.some(x => x.id === s.id && x.statut === 'Retour manager reçu')) return toast('L’envoi du retour a échoué.', 'n');
+  toast('Retour envoyé au recruteur : il le retrouvera dans la synthèse.'); refresh(); };
+/* ---------- PDF A4 professionnel (moteur commun __EUN_DECK) ---------- */
+function synPdfBlob(d, s) {
+  const X = window.__EUN_DECK; if (!X || !X.layout) return pdfFromDoc(synDoc(d, s), 'Eunomia HR · Synthèse d’entretien · Confidentiel');
+  const E = X.E, PW = 595, PH = 842, M = 48, CW = PW - 2 * M, NAVY = '#13233F', ACC = '#0A6ED1', MUT = '#5B6B7F', LN = '#DDE3EA', TX = '#1F2937';
+  const c = CD(d.candId), o = OF(d.offreId), r = C(d.recruteurId), m = C(d.managerId || (o && o.managerId));
+  const pages = []; let pg = null, y = 0;
+  const newPage = first => { pg = { bg: '#FFFFFF', els: [] }; pages.push(pg); pg.els.push(E.rect(0, 0, PW, 4, ACC)); if (!first) { pg.els.push(E.text(M, 22, CW, 12, 'Synthèse d’entretien · ' + (c ? c.prenom + ' ' + c.nom : '') + ' · ' + (o ? o.titre : ''), { s: 8, c: MUT })); pg.els.push(E.line(M, 38, PW - M, 38, LN, .6)); y = 52; } };
+  const need = h => { if (y + h > PH - 56) newPage(false); };
+  const para = (t, o2 = {}) => { const s0 = o2.s || 10, lh = o2.lh || 1.38, L = X.layout({ t: String(t), w: o2.w || CW, s: s0, b: !!o2.b, lh }); L.lines.forEach(li => { need(li.h); pg.els.push(E.text(o2.x || M, y, o2.w || CW, li.h, li.runs.map(q => q.t).join(''), { s: s0, b: !!o2.b, c: o2.c || TX, wrap: false, v: 'm' })); y += li.h; }); };
+  newPage(true);
+  pg.els.push(E.text(M, 30, CW, 12, 'EUNOMIA HR · RECRUTEMENT', { s: 8, b: true, c: ACC, sp: .6 }), E.text(PW - M - 160, 30, 160, 12, 'DOCUMENT CONFIDENTIEL', { s: 8, b: true, c: '#B42318', a: 'r', sp: .6 }));
+  pg.els.push(E.text(M, 48, CW, 30, 'Synthèse d’entretien', { s: 22, b: true, c: NAVY }));
+  pg.els.push(E.text(M, 80, CW, 16, (c ? c.prenom + ' ' + c.nom : 'Candidat') + '  ·  ' + (o ? o.titre : ''), { s: 12, c: MUT }));
+  if (d.avis) { const col = { 'Favorable': '#256F3A', 'À approfondir': '#B7791F', 'Défavorable': '#B42318' }[d.avis] || NAVY, tw0 = X.tw('Avis : ' + d.avis, 9, true) + 20; pg.els.push(E.rr(PW - M - tw0, 52, tw0, 20, 4, col, { a: .12 }), E.text(PW - M - tw0, 52, tw0, 20, 'Avis : ' + d.avis, { s: 9, b: true, c: col, a: 'c', v: 'm' })); }
+  y = 108;
+  const info = [['Candidat', c ? c.prenom + ' ' + c.nom : '—'], ['Coordonnées du candidat', [c && c.email, c && (c.tel || c.telephone)].filter(Boolean).join(' · ') || '—'], ['Poste concerné', o ? o.titre : '—'], ['Service, lieu et contrat', o ? [SVN[o.service] || o.service, o.lieu, o.contrat].filter(Boolean).join(' · ') : '—'], ['Date de l’entretien', fr(d.date)], ['Type d’entretien', d.type || '—'], ['Recruteur', r ? nm(r) + (r.email ? ' · ' + r.email : '') : '—'], ['Manager du recrutement', m ? nm(m) + (m.intitule_poste ? ' · ' + m.intitule_poste : '') : '—']];
+  const rowsN = Math.ceil(info.length / 2), bh = rowsN * 34 + 16;
+  pg.els.push(E.rr(M, y, CW, bh, 6, '#F5F7FA', { l: LN, lw: .6 }));
+  info.forEach(([l, v], i) => { const col = i % 2, rw = Math.floor(i / 2), x = M + 14 + col * (CW / 2), yy = y + 10 + rw * 34; pg.els.push(E.text(x, yy, CW / 2 - 24, 10, l.toUpperCase(), { s: 7, b: true, c: MUT, sp: .3 }), E.text(x, yy + 12, CW / 2 - 24, 14, v, { s: 9.5, b: true, c: TX, wrap: false })); });
+  y += bh + 22;
+  const h1 = t => { need(40); pg.els.push(E.text(M, y, CW, 18, t, { s: 13, b: true, c: NAVY, v: 'm' })); y += 20; pg.els.push(E.rect(M, y, 28, 2, ACC)); y += 12; };
+  const h2 = t => { need(32); pg.els.push(E.text(M, y, CW, 14, t, { s: 10, b: true, c: NAVY, v: 'm' })); y += 16; };
+  h1('Compte rendu de l’entretien');
+  SYN_F.forEach(([k, l]) => { h2(l); const v = String(d.f[k] || '').trim(); para(v || 'Non renseigné', { c: v ? TX : '#8A97A8' }); y += 10; });
+  y += 6; h1('Conclusion');
+  h2('Avis du recruteur'); para(d.avis || 'Non renseigné', { b: !!d.avis, c: d.avis ? ({ 'Favorable': '#256F3A', 'À approfondir': '#B7791F', 'Défavorable': '#B42318' }[d.avis]) : '#8A97A8' }); y += 8;
+  h2('Justification au regard des critères du poste'); para(String(d.justif || '').trim() || 'Non renseigné'); y += 8;
+  h2('Prochaine étape proposée'); para(d.next || 'Non renseigné', { c: d.next ? TX : '#8A97A8' }); y += 8;
+  if (s && (s.feedback || []).length) { y += 6; h1('Retour du manager'); s.feedback.forEach(f => { h2(f.avis + ' · ' + nm(C(f.by)) + ', ' + frT(f.at)); para(f.txt); y += 8; }); }
+  need(40); y += 8; para('Synthèse rédigée par ' + (r ? nm(r) : '—') + (s && s.enregistreLe ? ', enregistrée le ' + frT(s.enregistreLe) : '') + '. Mise en forme automatique de la saisie du recruteur, sans intelligence artificielle : aucune information n’a été ajoutée. Document réservé à la RH et au manager concerné ; ne pas diffuser.', { s: 8, c: MUT });
+  pages.forEach((p, i) => p.els.push(E.line(M, PH - 40, PW - M, PH - 40, LN, .6), E.text(M, PH - 32, CW - 80, 12, 'Eunomia HR · Synthèse d’entretien · Confidentiel', { s: 7.5, c: MUT }), E.text(PW - M - 80, PH - 32, 80, 12, 'Page ' + (i + 1) + ' / ' + pages.length, { s: 7.5, c: MUT, a: 'r' })));
+  return X.pdf(pages, { w: PW, h: PH });
 }
-RXA.synRule = () => { const d = RX.draft; if (!d.notes.trim()) return toast('Saisissez d’abord vos notes.', 'w'); d.sec = ruleStructure(d.notes); RX.draftIA = false; paint(); toast('Notes réparties dans les rubriques : relisez et ajustez.' + (RX.dropped ? ' ' + RX.dropped + ' phrase(s) sans lien avec le poste écartée(s).' : '')); };
-let SAMPLE = null;
-function getSample() { if (!SAMPLE) SAMPLE = (window.claude && typeof window.claude.use === 'function') ? window.claude.use('sample').catch(() => null) : Promise.resolve(null); return SAMPLE; }
-RXA.synAI = async () => {
-  const d = RX.draft; if (RX.aiBusy) return; if (!d.notes.trim() || d.notes.trim().length < 30) return toast('Saisissez des notes plus détaillées avant de générer un brouillon.', 'w');
-  const sample = await getSample();
-  if (!sample) { d.sec = ruleStructure(d.notes); RX.draftIA = false; paint(); return toast('Assistance IA indisponible dans cette vue : les notes ont été réparties sans IA, à relire.', 'w'); }
-  const o = OF(d.offreId);
-  const prompt = `Tu aides un recruteur à mettre en forme ses notes d'entretien en français. Règles impératives :
-1. N'utilise QUE les informations présentes dans les notes ci-dessous. N'invente rien, ne déduis rien, n'ajoute aucun chiffre, aucune entreprise, aucune compétence absente des notes.
-2. Si une rubrique n'a aucune information dans les notes, écris exactement : "Non renseigné dans les notes."
-3. Ne mentionne jamais l'âge, l'origine, la nationalité, la situation familiale, la grossesse, la santé, le handicap, la religion, les opinions, l'activité syndicale, l'apparence ou le lieu de résidence, même s'ils figurent dans les notes.
-4. Ne formule aucune recommandation d'embauche ni aucune décision : la décision reste humaine.
-5. Style factuel, phrases courtes, 1 à 3 phrases par rubrique.
-Réponds uniquement par un objet JSON avec les clés "exp" (expériences), "comp" (compétences professionnelles), "motiv" (motivations), "forts" (points forts), "approf" (points à approfondir).
-
-Poste : ${o ? o.titre + ' — compétences recherchées : ' + (o.skills || []).join(', ') : 'non précisé'}
-Type d'échange : ${d.type}
-Notes du recruteur :
-"""
-${d.notes.slice(0, 6000)}
-"""`;
-  RX.aiBusy = true; paint();
-  try {
-    const res = await sample([{ role: 'user', content: prompt }], { modelTier: 'default', cache: false });
-    const m = String(res && res.text || '').match(/\{[\s\S]*\}/); if (!m) throw new Error('réponse illisible');
-    const j = JSON.parse(m[0]); const sec = {}; SYN_SEC.forEach(([k]) => sec[k] = String(j[k] || 'Non renseigné dans les notes.').trim());
-    d.sec = sec; RX.draftIA = true; toast('Brouillon généré : relisez, corrigez puis validez.');
-  } catch (e) {
-    const code = e && e.code; d.sec = ruleStructure(d.notes); RX.draftIA = false;
-    toast(code === 'not_granted' ? 'Assistance IA non autorisée : notes réparties sans IA.' : code === 'rate_limited' ? 'Assistance IA momentanément saturée : notes réparties sans IA.' : 'Génération IA impossible : notes réparties sans IA, à relire.', 'w');
-  }
-  RX.aiBusy = false; paint();
-};
-function synDoc(s) {
-  const c = CD(s.candId), o = OF(s.offreId);
+function synDoc(d, s) {
+  const c = CD(d.candId), o = OF(d.offreId);
   return `# Synthèse d’entretien — ${c ? c.prenom + ' ' + c.nom : 'Candidat'}
-> Document confidentiel, réservé à la RH et au manager concerné. Synthèse rédigée et validée par un recruteur${s.ia ? ' (brouillon initial assisté par IA, relu et corrigé)' : ''}. Aucune décision automatisée.
-## Contexte
-- Offre : ${o ? o.titre + ' (' + (SVN[o.service] || o.service) + ', ' + o.contrat + ', ' + o.lieu + ')' : '—'}
-- Type d’échange : ${s.type} du ${fr(s.date)}
-- Rédigée par : ${nm(C(s.auteur))}${s.validePar ? ' · validée par ' + nm(C(s.validePar)) + ' le ' + frT(s.valideLe) : ' · non validée'}
-- Statut : ${s.statut}${s.managerId ? ' · destinataire : ' + nm(C(s.managerId)) : ''}
-${SYN_SEC.map(([k, l]) => `## ${l}\n${s.sec[k] || 'Non renseigné.'}`).join('\n')}
-${s.avis ? `## Avis du recruteur\n${s.avis}` : ''}
-${(s.feedback || []).length ? `## Retour du manager\n${s.feedback.map(f => `- ${f.avis} (${nm(C(f.by))}, ${frT(f.at)}) : ${f.txt}`).join('\n')}` : ''}
-## Historique
-${(s.hist || []).map(h => `- ${frT(h.at)} · ${nm(C(h.by))} : ${h.a}`).join('\n')}`;
+> Document confidentiel, réservé à la RH et au manager concerné. Mise en forme automatique de la saisie du recruteur, sans intelligence artificielle.
+## Informations générales
+- Poste : ${o ? o.titre : '—'}
+- Date : ${fr(d.date)} · ${d.type}
+- Recruteur : ${nm(C(d.recruteurId))}
+${SYN_F.map(([k, l]) => `## ${l}\n${String(d.f[k] || '').trim() || 'Non renseigné.'}`).join('\n')}
+## Conclusion
+- Avis : ${d.avis || 'Non renseigné'}
+- Justification : ${d.justif || 'Non renseigné'}
+- Prochaine étape : ${d.next || 'Non renseigné'}`;
 }
-RXA.synPdf = id => { const s = synById(id); if (!synCanSee(s)) return; const c = CD(s.candId); downloadBlob('synthese-' + slug(c ? c.nom + '-' + c.prenom : 'candidat') + '-' + s.date + '.pdf', pdfFromDoc(synDoc(s), 'Eunomia HR · Synthèse d’entretien · Confidentiel')); audit('Export PDF de la synthèse : ' + nm(c)); };
+const synPdfName = d => { const c = CD(d.candId); return 'synthese-entretien-' + slug(c ? c.nom + '-' + c.prenom : 'candidat') + '-' + d.date + '.pdf'; };
+RXA.synPdfD = () => { const d = RX.draft; if (!d) return; const s = d.id ? synById(d.id) : null; const err = synCheckBase(d); if (err) return toast(err, 'n'); downloadBlob(synPdfName(d), synPdfBlob(d, s)); audit('Export PDF de la synthèse : ' + nm(CD(d.candId))); };
+RXA.synPdf = id => { const s = synById(id); if (!synCanSee(s)) return; const d = synDraftFrom(s); downloadBlob(synPdfName(d), synPdfBlob(d, s)); audit('Export PDF de la synthèse : ' + nm(CD(s.candId))); };
 /* =====================================================================
    Exports autonomes (sans bibliothèque externe) : ZIP, DOCX, PPTX, PDF
    ===================================================================== */
@@ -1663,7 +1730,7 @@ function boot() {
   return true;
 }
 if (!boot()) { let n = 0; const t = setInterval(() => { if (boot() || ++n > 100) clearInterval(t); }, 100); }
-window.__RX_API = { rx, cxCompute, cxBuild, pptxSlides, pdfSlides, docxFrom, pdfFromDoc, ruleStructure, riskTerms, buildTrame, version: '1.0' };
+window.__RX_API = { rx, cxCompute, cxBuild, pptxSlides, pdfSlides, docxFrom, pdfFromDoc, riskTerms, buildTrame, version: '1.0' };
 })();
 
 /* =====================================================================

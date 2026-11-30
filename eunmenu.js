@@ -11,19 +11,40 @@ let P = null;
 const cap = () => P || (P = (window.claude && typeof window.claude.use === 'function') ? Promise.resolve(window.claude.use('downloads')).catch(() => null) : Promise.resolve(null));
 window.__EUN_DL = cap(); // résolu dès le chargement, pour que le clic n'attende pas
 const viaLink = (name, blob) => { try { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); return true; } catch (e) { return false; } };
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const viaTop = (name, blob) => { try { const t = window.top, d = t.document; if (!d || !d.body) return false; const u = t.URL.createObjectURL(blob), a = d.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; a.style.display = 'none'; d.body.appendChild(a); a.click(); a.remove(); setTimeout(() => { try { t.URL.revokeObjectURL(u); } catch (e) {} }, 15000); return true; } catch (e) { return false; } };
+const MIMES = { pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf', csv: 'text/csv;charset=utf-8', zip: 'application/zip', json: 'application/json', txt: 'text/plain;charset=utf-8', md: 'text/markdown;charset=utf-8' };
+// fichier typé d'après son extension : le navigateur garde le nom et l'extension (.pptx, .pdf…) au lieu de le traiter comme une archive .zip
+const typed = (name, blob) => { const ext = (String(name).split('.').pop() || '').toLowerCase(), t = MIMES[ext] || blob.type || 'application/octet-stream'; try { return new File([blob], name, { type: t, lastModified: Date.now() }); } catch (e) { return blob.type === t ? blob : new Blob([blob], { type: t }); } };
+const isMobile = (() => { try { return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); } catch (e) { return false; } })();
+const canShareFile = f => { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
+const helpDlg = (name, file, why) => { try {
+  const old = document.getElementById('eun-dlhelp'); if (old) old.remove();
+  const u = URL.createObjectURL(file), w = document.createElement('div'); w.id = 'eun-dlhelp';
+  const ext = (name.split('.').pop() || '').toLowerCase(), app = ext === 'pptx' ? 'PowerPoint' : ext === 'docx' ? 'Word' : ext === 'xlsx' ? 'Excel' : ext === 'pdf' ? T('votre lecteur PDF', 'your PDF reader', 'Ihrem PDF-Reader') : T('l’application adaptée', 'the right app', 'der passenden App');
+  const share = canShareFile(file);
+  const btn = 'display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:9px;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer;';
+  w.setAttribute('style', 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif');
+  w.innerHTML = '<div role="dialog" aria-modal="true" style="background:#fff;border-radius:16px;max-width:460px;width:92%;padding:22px 22px 18px;box-shadow:0 20px 50px rgba(0,0,0,.25);color:#1D2D3E"><div style="font-size:17px;font-weight:700;margin-bottom:6px">' + T('Votre fichier est prêt', 'Your file is ready', 'Ihre Datei ist bereit') + '</div><div style="font-size:13px;color:#556B82;margin-bottom:4px;word-break:break-all">' + name.replace(/</g, '') + '</div><div style="font-size:13.5px;line-height:1.5;color:#556B82;margin:10px 0 16px">' + (why === 'mobile' ? T('Touchez « Ouvrir dans ', 'Tap “Open in ', 'Tippen Sie auf „Öffnen in ') + app + T(' » pour l’ouvrir directement, ou « Télécharger » pour l’enregistrer dans vos fichiers.', '” to open it, or “Download” to save it.', '“ oder „Herunterladen“.') : T('Si le téléchargement n’a pas démarré, cliquez sur « Télécharger » ou ouvrez Eunomia dans un nouvel onglet.', 'If the download did not start, click Download or open Eunomia in a new tab.', 'Falls der Download nicht startet, auf „Herunterladen“ klicken.')) + '</div><div style="display:flex;flex-direction:column;gap:8px">' + (share ? '<button type="button" id="eun-dlh-share" style="' + btn + 'border:0;background:#0A6ED1;color:#fff">' + T('Ouvrir dans ', 'Open in ', 'Öffnen in ') + app + '</button>' : '') + '<a id="eun-dlh-get" href="' + u + '" download="' + name.replace(/"/g, '') + '" style="' + btn + (share ? 'border:1px solid #D5DADD;color:#0A6ED1;background:#fff' : 'background:#0A6ED1;color:#fff') + '">' + T('Télécharger', 'Download', 'Herunterladen') + '</a>' + (why === 'frame' ? '<a href="' + location.href.split('#')[0] + '" target="_blank" rel="noopener" style="' + btn + 'border:1px solid #D5DADD;color:#0A6ED1;background:#fff">' + T('Ouvrir Eunomia dans un nouvel onglet', 'Open Eunomia in a new tab', 'Eunomia in neuem Tab öffnen') + '</a>' : '') + '<button type="button" id="eun-dlh-x" style="' + btn + 'border:0;background:transparent;color:#556B82">' + T('Fermer', 'Close', 'Schließen') + '</button></div></div>';
+  document.body.appendChild(w);
+  const sh = w.querySelector('#eun-dlh-share'); if (sh) sh.addEventListener('click', () => { navigator.share({ files: [file], title: name }).catch(() => {}); });
+  w.addEventListener('click', e => { if (e.target === w || e.target.id === 'eun-dlh-x') { w.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); } });
+} catch (e) {} };
+const outside = (name, file) => { if (isMobile) { helpDlg(name, file, 'mobile'); return true; } if (inFrame) { if (viaTop(name, file)) return true; viaLink(name, file); helpDlg(name, file, 'frame'); return true; } viaLink(name, file); return true; };
 const clean = n => String(n || 'export').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 200);
 window.__EUN_SAVE = function (name, data, mime) {
   name = clean(name);
-  const blob = data instanceof Blob ? data : new Blob([data], { type: mime || 'application/octet-stream' });
-  if (!blob.size) { toast(T('Fichier vide : rien à télécharger.', 'Empty file.', 'Leere Datei.'), 'w'); return Promise.resolve(false); }
+  const raw = data instanceof Blob ? data : new Blob([data], { type: mime || 'application/octet-stream' });
+  if (!raw.size) { toast(T('Fichier vide : rien à télécharger.', 'Empty file.', 'Leere Datei.'), 'w'); return Promise.resolve(false); }
+  const file = typed(name, raw);
   return cap().then(d => {
-    if (!d) { viaLink(name, blob); return true; }
-    return d.save({ filename: name, data: blob }).then(r => { if (r && r.status === 'saved') toast(T('Fichier téléchargé : ', 'File downloaded: ', 'Datei geladen: ') + name); return true; }).catch(e => {
+    if (!d) return outside(name, file);
+    return d.save({ filename: name, data: file }).then(r => { if (r && r.status === 'saved') toast(T('Fichier téléchargé : ', 'File downloaded: ', 'Datei geladen: ') + name); return true; }).catch(e => {
       const c = e && e.code;
       if (c === 'declined') return false;
       if (c === 'rate_limited') { toast(T('Une demande de téléchargement est déjà ouverte.', 'A download prompt is already open.', 'Download-Dialog bereits offen.'), 'w'); return false; }
       if (c === 'rejected_extension' || c === 'extension_not_enabled') { toast(T('Ce format ne peut pas être téléchargé depuis cette vue.', 'This format cannot be downloaded here.', 'Format hier nicht verfügbar.'), 'w'); return false; }
-      viaLink(name, blob); return true;
+      return outside(name, file);
     });
   });
 };
@@ -141,40 +162,6 @@ function ensureCss() { if (document.getElementById('em-css')) return; const s = 
 const OC_TABS = () => [['people', L3('Organigramme', 'Org chart', 'Organigramm')], ['pos', L3('Organigramme des postes', 'Position org chart', 'Stellenorganigramm')], ['struct', L3('Structure de l’entreprise', 'Company structure overview', 'Unternehmensstruktur')], ['dir', L3('Annuaire', 'Directory', 'Verzeichnis')], ['res', L3('Ressources', 'Resources', 'Ressourcen')]];
 const titleCase = s => { const t = String(s).toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 function isRH() { try { return !!(window.__PF_API && window.__PF_API.canSee()); } catch (e) { return false; } }
-const SITE_FILES = ['index.html', 'eundeck.js', 'recrutement-plus.js', 'eunmenu.js', 'orgchart.js', 'tickets.js', 'bi.js', 'alm.js', 'eunprofile.js', 'veille.json', 'collaborateurs_nettoye.csv'];
-const SITE_README = `# Eunomia SIRH (démo)
-
-Application web statique : aucun serveur ni base de données. Tous les fichiers doivent rester dans le même dossier, à la racine du site.
-
-## Héberger sur GitHub Pages
-1. Créer un dépôt sur github.com (par exemple eunomia-sirh), public.
-2. « Add file » puis « Upload files » : glisser tous les fichiers de ce zip (pas le dossier, les fichiers), puis « Commit changes ».
-3. Settings > Pages > Source : « Deploy from a branch », branche main, dossier / (root), Save.
-4. Après une ou deux minutes, le site est en ligne à l'adresse https://<compte>.github.io/eunomia-sirh/
-
-## Héberger sur Lovable, Netlify ou Vercel
-Importer le dépôt GitHub ou déposer le dossier tel quel : c'est un site statique, sans étape de build. Dossier de publication : la racine.
-
-## Bon à savoir
-Les données saisies (tickets, occurrences, demandes…) sont enregistrées dans le navigateur de chaque utilisateur (localStorage) : elles ne sont pas partagées entre personnes.
-Le fichier index.html pèse environ 4,6 Mo : GitHub l'accepte sans problème par l'upload web (limite 25 Mo).
-`;
-async function exportSite() {
-  const toast = m => { try { window.__EUN && window.__EUN.toast ? window.__EUN.toast(m) : null; } catch (e) {} };
-  const Z = window.__EUN_DECK && window.__EUN_DECK.zip; if (!Z) { toast('Export indisponible'); return; }
-  toast(L3('Préparation de l’archive…', 'Building archive…', 'Archiv wird erstellt…'));
-  const files = [], miss = [];
-  for (const f of SITE_FILES) {
-    let data = null;
-    for (const u of f === 'index.html' ? ['index.html', './', document.baseURI.split('#')[0]] : [f]) { try { const r = await fetch(new URL(u, document.baseURI).href, { cache: 'no-store' }); if (r.ok) { const b = new Uint8Array(await r.arrayBuffer()); if (f !== 'index.html' || b.length > 1e6) { data = b; break; } } } catch (e) {} }
-    if (data) files.push({ name: f, data }); else miss.push(f);
-  }
-  files.push({ name: 'README.md', data: SITE_README }, { name: '.nojekyll', data: '' });
-  const blob = new Blob([Z(files)], { type: 'application/zip' });
-  window.__EUN_SAVE('Eunomia-SIRH-site.zip', blob);
-  toast(miss.length ? L3('Archive créée, fichiers manquants : ', 'Archive built, missing: ', 'Fehlend: ') + miss.join(', ') : L3('Archive complète téléchargée', 'Full archive downloaded', 'Archiv heruntergeladen'));
-}
-window.__EUN_EXPORT_SITE = exportSite;
 function footerButtons() { // langue et autres réglages placés en bas de l'ancienne barre latérale
   const sb = sidebar(); if (!sb) return [];
   return [...sb.querySelectorAll('button')].filter(b => !b.classList.contains('nv') && !isHeader(b) && /^(fr|en|de)$/i.test(b.textContent.trim())).map(b => ({ t: b.textContent.trim().toUpperCase(), on: b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-current') === 'true' || norm(b.textContent) === LG() }));
@@ -192,12 +179,10 @@ function panelHTML(act) {
     if (gi === 0 && window.__DK_API && window.__DK_API.canSee()) { const wi = items.findIndex(x => x.v === 'wf'); const tk = { label: L3('Tickets SIRH', 'HRIS tickets', 'HRIS-Tickets'), dk: 1, badge: String(window.__DK_API.pending() || ''), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/></svg>' }; items.splice(wi >= 0 ? wi + 1 : items.length, 0, tk); }
     if (gi === 0 && window.__ALM_API && window.__ALM_API.canSee()) { const ti = items.findIndex(x => x.dk); items.splice(ti >= 0 ? ti + 1 : items.length, 0, { label: L3('Ticket Consultants SAP', 'SAP Consultant Tickets', 'SAP-Berater-Tickets'), alm: 1, badge: String(window.__ALM_API.pending() || ''), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6a4 4 0 0 1 8 0v2H8zM6 10h12v6a6 6 0 0 1-12 0zM3 12h3M18 12h3"/></svg>' }); } if (biOk && g === biG && !items.some(x => x.bi)) items = items.concat([{ label: L3('Analytics RH (Power BI)', 'HR analytics (Power BI)', 'HR-Analytics (Power BI)'), bi: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 20V12M10 20V8M15 20v-5M20 20V4"/></svg>' }]);
     if (gi === 0 && window.__PF_API && window.__PF_API.canSee()) { const ai = items.findIndex(x => x.alm || x.dk); items.splice(ai >= 0 ? ai + 1 : items.length, 0, { label: L3('Dossier collaborateur', 'Employee file', 'Mitarbeiterakte'), pf: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>' }); }
-    if (gi === 0 && isRH()) items.push({ label: L3('Exporter l’application (.zip)', 'Export the app (.zip)', 'App exportieren (.zip)'), exp: 1, icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>' });
     items = items.filter(x => !x.bi || biOk);
     const open = st.exp[g] != null ? st.exp[g] : gi === 0;
     const rows = open ? items.map(it => {
       if (it.oc) { const sub = st.ocSub; return `<button type="button" class="em-sub" data-em="ocsub" aria-expanded="${sub}">${it.icon || I.dot}<span class="lb">${esc(it.label)}</span>${sub ? I.down : I.chev}</button>${sub ? OC_TABS().map(([k, l]) => `<button type="button" class="em-sub l2${ocOpen && act.oc === k ? ' on' : ''}" data-em="oc" data-k="${k}">${esc(l)}</button>`).join('') : ''}`; }
-      if (it.exp) return `<button type="button" class="em-sub" data-em="exp">${it.icon}<span class="lb">${esc(it.label)}</span></button>`;
       if (it.pf) return `<button type="button" class="em-sub${document.getElementById('eun-pf') ? ' on' : ''}" data-em="pf">${it.icon}<span class="lb">${esc(it.label)}</span></button>`;
       if (it.alm) return `<button type="button" class="em-sub${document.getElementById('eun-alm') ? ' on' : ''}" data-em="alm">${it.icon}<span class="lb">${esc(it.label)}</span>${it.badge && it.badge !== '0' ? `<span class="em-bd" style="background:#1C5A9A">${esc(it.badge)}</span>` : ''}</button>`;
       if (it.bi) return `<button type="button" class="em-sub${biOpen ? ' on' : ''}" data-em="bi">${it.icon || I.dot}<span class="lb">${esc(it.label)}</span></button>`;
@@ -247,7 +232,6 @@ document.addEventListener('click', ev => {
   if (a === 'ocsub') { st.ocSub = !st.ocSub; rp(st.host); return; }
   if (a === 'oc') { st.open = false; if (window.__DK_API) window.__DK_API.close(); if (window.__BI_API) window.__BI_API.close(); if (window.__OC_API) window.__OC_API.open(b.getAttribute('data-k')); rp('app'); return; }
   if (a === 'home') { goHome(); return; }
-  if (a === 'exp') { st.open = false; rp('app'); exportSite(); return; }
   if (a === 'pf') { st.open = false; if (window.__PF_API) window.__PF_API.open(); rp('app'); return; }
   if (a === 'alm') { st.open = false; if (window.__ALM_API) window.__ALM_API.open(); rp('app'); return; }
   if (a === 'bi') { st.open = false; if (window.__BI_API) window.__BI_API.open(); rp('app'); return; }
