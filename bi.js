@@ -48,7 +48,7 @@ const ACC = '#F2C811';
 
 /* ---------------- état ---------------- */
 const st = { open: false, page: 'syn', per: '12m', from: '', to: '', f: { svc: [], site: [], ctr: [], gen: [] }, focus: null, menu: null, pane: true, refreshed: new Date(), tableOf: {} };
-const PAGES = () => [['syn', L3('Synthèse', 'Overview', 'Übersicht')], ['mov', L3('Mouvements', 'Movements', 'Bewegungen')], ['demo', L3('Démographie', 'Demographics', 'Demografie')], ['abs', L3('Absentéisme', 'Absenteeism', 'Fehlzeiten')], ['pay', L3('Rémunération', 'Compensation', 'Vergütung'), 'rh'], ['rec', L3('Recrutement', 'Recruiting', 'Recruiting')]].filter(p => !p[2] || isRH());
+const PAGES = () => [['syn', L3('Synthèse', 'Overview', 'Übersicht')], ['mov', L3('Mouvements', 'Movements', 'Bewegungen')], ['demo', L3('Démographie', 'Demographics', 'Demografie')], ['abs', L3('Absentéisme', 'Absenteeism', 'Fehlzeiten')], ['pay', L3('Rémunération', 'Compensation', 'Vergütung'), 'rh'], ['rec', L3('Recrutement', 'Recruiting', 'Recruiting')], ['itf', L3('Interfaces paie', 'Payroll interfaces', 'Lohnschnittstellen'), 'rh']].filter(p => !p[2] || isRH());
 
 /* ---------------- périmètre et filtres ---------------- */
 function scopeIds() {
@@ -414,6 +414,92 @@ function pane() {
 }
 
 /* ---------------- page ---------------- */
+/* ---------------- page « Interfaces paie » : monitoring du passage en paie ---------------- */
+const hsh = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const ITF_CONN = { adp: 'Logiciel de paie (ADP)', dsn: 'DSN (net-entreprises)', bank: 'Banque (SEPA)', sf: 'Core HR groupe (SuccessFactors)', entra: 'Annuaire (Entra ID)', lms: 'Plateforme de formation', mut: 'Mutuelle et prévoyance', badge: 'Badgeuse (pointages)' };
+const ITF_PAY = ['adp', 'dsn', 'bank', 'badge', 'mut'];
+function itfData(dd) {
+  const P = window.__PAY_API; if (!P) return null;
+  try { if (window.__IX_API) window.__IX_API.ensure(); } catch (e) {}
+  const ym = st.payYm && P.periods().includes(st.payYm) ? st.payYm : P.cur(), ids = new Set(dd.B.map(c => c.id)), C = id => DB().collabs.find(c => c.id == id);
+  const scope = P.inScope().filter(id => ids.has(id)), popIds = P.population(ym).filter(id => ids.has(id)), abroad = P.abroad().filter(id => ids.has(id));
+  const steps = P.steps(ym), stepOf = k => steps.find(s => s.k === k), next = steps.find(s => !s.done);
+  const rows = [], dl20 = ym + '-20', rej = (DB().ixp && DB().ixp.rej) || {};
+  P.anomalies(ym).filter(a => ids.has(a.cid)).forEach(a => rows.push({ key: a.key, c: C(a.cid), sev: a.lvl, src: 'Contrôle de paie', motif: a.t, det: a.d, step: 'Contrôles', owner: a.key.startsWith('iban') ? 'Salarié et gestionnaire paie' : a.key.startsWith('smic') ? 'Responsable rémunération' : 'Gestionnaire paie', done: a.done, since: dl20 }));
+  popIds.forEach(id => {
+    const c = C(id); if (!c) return; const miss = [['date_naissance', 'date de naissance'], ['adresse', 'adresse'], ['ville', 'commune'], ['niveau_classification', 'classification'], ['code_service', 'service']].filter(([k]) => !c[k]).map(x => x[1]);
+    if (miss.length) rows.push({ key: 'dq:' + id, c, sev: 'bloq', src: 'Interface paie (contrôle d’entrée)', motif: 'Donnée obligatoire manquante', det: 'Champ(s) vide(s) dans le dossier : ' + miss.join(', ') + '. Le salarié n’est pas transmis à la paie.', step: 'Intégration', owner: 'Gestionnaire RH', done: rej['dq:' + id] || null, since: TODAY() });
+    const h = hsh(ym + ':itf:' + id);
+    if (h % 19 === 0) rows.push({ key: 'rj:' + ym + ':' + id, c, sev: 'bloq', src: 'Interface paie (accusé de rejet)', motif: 'Rejet du logiciel de paie', det: ['Code de section analytique inconnu dans la paie : table de transcodage à compléter.', 'Changement de contrat reçu sans date d’effet.', 'Établissement de rattachement absent du référentiel paie (SIRET).'][h % 3], step: 'Intégration', owner: 'SIRH (interfaces)', done: rej['rj:' + ym + ':' + id] || null, since: dl20 });
+    if (h % 13 === 5) rows.push({ key: 'lt:' + ym + ':' + id, c, sev: 'warn', src: 'Interface paie (calendrier)', motif: 'Variable reçue après la date limite', det: 'Élément variable transmis après le 20 : intégré sous réserve de validation du gestionnaire paie.', step: 'Collecte des variables', owner: 'Manager', done: rej['lt:' + ym + ':' + id] || null, since: ym + '-21' });
+  });
+  rows.forEach(r => { try { r.brut = P.calc(r.c.id, ym).brut; } catch (e) { r.brut = 0; } });
+  const open = rows.filter(r => !r.done), blockedIds = new Set(open.filter(r => r.sev === 'bloq').map(r => r.c.id));
+  const itfBlocked = new Set(open.filter(r => r.sev === 'bloq' && r.step === 'Intégration').map(r => r.c.id));
+  const integrated = popIds.filter(id => !blockedIds.has(id));
+  const X = (DB().ixp && DB().ixp.runs) || [], since = (() => { const d = new Date(); d.setDate(d.getDate() - 29); return iso(d); })(), R30 = X.filter(r => r.at.slice(0, 10) >= since);
+  let mv = 0; popIds.forEach(id => { try { const s = P.calc(id, ym), v = s.v || {}; mv += (+v.hs25 ? 1 : 0) + (+v.hs50 ? 1 : 0) + (+v.prime ? 1 : 0) + (+v.primeObj ? 1 : 0) + (+v.acompte ? 1 : 0) + Object.values(s.A || {}).filter(Boolean).length; } catch (e) {} const c = C(id); if (c && c.date_embauche && c.date_embauche.slice(0, 7) === ym) mv++; });
+  return { P, ym, C, scope, popIds, abroad, steps, stepOf, next, rows, open, blockedIds, itfBlocked, integrated, X, R30, mv };
+}
+function pageItf(dd) {
+  if (!isRH()) return `<div class="bi-empty">${esc(L3('Page réservée aux RH.', 'HR only.', 'Nur für HR.'))}</div>`;
+  const z = itfData(dd); if (!z) return `<div class="bi-empty">Module de paie indisponible.</div>`;
+  const { P, ym, scope, popIds, abroad, steps, next, rows, open, blockedIds, itfBlocked, integrated, X, R30, mv } = z;
+  const rate = popIds.length ? integrated.length / popIds.length * 100 : null, brutBlk = [...blockedIds].reduce((s, id) => { const r = rows.find(x => x.c.id === id); return s + (r ? r.brut : 0); }, 0);
+  const ko30 = R30.reduce((s, r) => s + (r.ko || 0), 0), ok30 = R30.filter(r => r.st === 'Succès').length, dleft = Math.round((D(ym + '-20') - D(TODAY())) / 864e5);
+  const lastAdp = X.filter(r => r.conn === 'adp').sort((a, b) => b.at.localeCompare(a.at))[0];
+  const SEV = { bloq: ['Bloquant', '#D13438'], warn: ['À vérifier', '#E8A33D'], info: ['Information', '#1F63C6'] };
+  const pill = (t, c) => `<span style="display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:9px;background:${c}1f;color:${c};white-space:nowrap">${esc(t)}</span>`;
+  // entonnoir
+  const cal = z.stepOf('cal').done, paid = z.stepOf('pay').done;
+  const fun = [{ l: 'Salariés France actifs', v: scope.length }, { l: 'Dans la période de paie', v: popIds.length }, { l: 'Intégrés par l’interface', v: popIds.length - itfBlocked.size }, { l: 'Sans blocage de contrôle', v: integrated.length }, { l: 'Bulletins calculés', v: cal ? integrated.length : 0 }, { l: 'Salaires virés', v: paid ? integrated.length : 0 }];
+  // motifs
+  const mot = {}; open.forEach(r => { mot[r.motif] = (mot[r.motif] || 0) + 1; });
+  const motRows = Object.entries(mot).sort((a, b) => b[1] - a[1]).map(([l, v], i) => ({ l, v, c: ['#D13438', '#E8A33D', '#1F63C6', '#8A5CD1', '#2BA39B', '#5B7083', '#D94F70', '#7DB3E8'][i % 8] }));
+  // services
+  const bySvc = {}; open.filter(r => r.sev === 'bloq').forEach(r => { const k = r.c.code_service; bySvc[k] = bySvc[k] || new Set(); bySvc[k].add(r.c.id); });
+  const svcRows = Object.entries(bySvc).map(([k, s]) => ({ l: svc(k), k, v: s.size, c: '#D13438' })).sort((a, b) => b.v - a.v);
+  // 30 jours
+  const days = []; for (let i = 29; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(iso(d)); }
+  const dOk = days.map(d => X.filter(r => r.at.slice(0, 10) === d && r.st === 'Succès' && ITF_PAY.includes(r.conn)).length), dKo = days.map(d => X.filter(r => r.at.slice(0, 10) === d && r.st !== 'Succès' && ITF_PAY.includes(r.conn)).length);
+  // interfaces
+  const itf = Object.keys(ITF_CONN).map(k => { const L = X.filter(r => r.conn === k).sort((a, b) => b.at.localeCompare(a.at)), L30 = L.filter(r => r.at.slice(0, 10) >= days[0]), on = !(DB().ixp && DB().ixp.conn && DB().ixp.conn[k] && DB().ixp.conn[k].on === false); return { k, n: ITF_CONN[k], last: L[0], runs: L30.length, ko: L30.reduce((s, r) => s + (r.ko || 0), 0), recs: L30.reduce((s, r) => s + r.n, 0), ok: L30.length ? L30.filter(r => r.st === 'Succès').length / L30.length * 100 : null, on, pay: ITF_PAY.includes(k) }; });
+  const light = x => !x.on ? '#A19F9D' : !x.last ? '#A19F9D' : x.last.st !== 'Succès' ? '#E8A33D' : '#107C10';
+  // cycle sur 6 mois
+  const pers = P.periods().slice(0, 6).reverse();
+  const detRows = open.concat(rows.filter(r => r.done)).sort((a, b) => (!!a.done - !!b.done) || ['bloq', 'warn', 'info'].indexOf(a.sev) - ['bloq', 'warn', 'info'].indexOf(b.sev) || b.brut - a.brut);
+  const exportRows = detRows.map(r => ({ 'Gravité': SEV[r.sev][0], 'Salarié': (r.c.prenom || '') + ' ' + (r.c.nom || ''), 'Matricule': r.c.matricule || '', 'Service': svc(r.c.code_service), 'Source': r.src, 'Motif': r.motif, 'Détail': r.det, 'Étape bloquée': r.step, 'Brut concerné (€)': Math.round(r.brut), 'Responsable': r.owner, 'Statut': r.done ? 'Traité' : 'Ouvert' }));
+  const per = `<div style="grid-column:span 12;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;background:#fff;border:1px solid #E1DFDD;border-radius:4px;padding:10px 14px;font-size:12.5px;font-weight:600;color:#252423">${esc('Période de paie')}<select data-biv2="payYm" style="height:32px;border:1px solid #8A8886;border-radius:2px;padding:0 8px;font:inherit;font-weight:600">${P.periods().map(p => `<option value="${p}"${p === ym ? ' selected' : ''}>${esc(P.label(p))}</option>`).join('')}</select><span style="font-size:12px;font-weight:400;color:#605E5C">Étape du cycle : <b style="color:#252423">${esc(next ? next.l : 'Période clôturée')}</b> · ${abroad.length} salarié(s) des sites étrangers hors périmètre (paie locale)</span><button type="button" class="bi-clr" style="margin-left:auto" data-bi="gopaie" data-id="cyc">Ouvrir le cycle de paie ↗</button></div>`;
+  return `<div class="bi-grid">${per}
+  ${K('i1', 'Taux de passage en paie', pct(rate, 1), integrated.length + ' / ' + popIds.length + ' salariés sans blocage', rate == null ? null : { k: rate >= 95 ? 'up' : 'dn', t: rate >= 95 ? '▲ objectif 95 % atteint' : '▼ sous l’objectif de 95 %' })}
+  ${K('i2', 'Salariés bloqués', num(blockedIds.size), eur(brutBlk) + ' de brut en attente', blockedIds.size ? { k: 'dn', t: itfBlocked.size + ' à l’intégration · ' + (blockedIds.size - itfBlocked.size) + ' aux contrôles' } : { k: 'up', t: 'aucun blocage' })}
+  ${K('i3', 'Anomalies ouvertes', num(open.length), open.filter(r => r.sev === 'bloq').length + ' bloquante(s) · ' + open.filter(r => r.sev === 'warn').length + ' à vérifier')}
+  ${K('i4', 'Rejets d’interface (30 j)', num(ko30), pct(R30.length ? ok30 / R30.length * 100 : null, 0) + ' des exécutions sans rejet')}
+  ${K('i5', 'Mouvements transmis', num(mv), 'variables, absences et entrées du mois')}
+  ${K('i6', 'Date limite des variables', dleft > 0 ? 'J-' + dleft : dleft === 0 ? 'Aujourd’hui' : 'Dépassée', 'le ' + D(ym + '-20').toLocaleDateString(LOC()), dleft < 0 && next && next.k === 'col' ? { k: 'dn', t: '▼ collecte non validée' } : null)}
+  ${K('i7', 'Dernier passage interface paie', lastAdp ? D(lastAdp.at.slice(0, 10)).toLocaleDateString(LOC()) : '—', lastAdp ? lastAdp.n + ' enregistrement(s) · ' + (lastAdp.ko ? lastAdp.ko + ' rejet(s)' : 'sans rejet') : 'aucune exécution')}
+  ${K('i8', 'Étapes du cycle validées', steps.filter(s => s.done).length + ' / ' + steps.length, next ? 'prochaine : ' + next.l : 'période clôturée')}
+  ${V('i9', sp(6), 'Du SIRH à la paie : où les salariés s’arrêtent', funnel(fun), fun.map(f => ({ 'Étape': f.l, 'Salariés': f.v })), { sub: P.label(ym) })}
+  ${V('i10', sp(6), 'Anomalies ouvertes par motif', donut(motRows, { center: 'ouvertes' }), motRows.map(r => ({ 'Motif': r.l, 'Anomalies': r.v })))}
+  ${V('i11', sp(8), 'Exécutions des interfaces de paie sur 30 jours', colChart(days.map(d => d.slice(8)), [{ n: 'Sans rejet', v: dOk, c: '#1F63C6' }, { n: 'Avec rejets', v: dKo, c: '#D13438' }], { stack: true, labels: false }), days.map((d, i) => ({ 'Jour': d, 'Sans rejet': dOk[i], 'Avec rejets': dKo[i] })), { sub: 'paie, DSN, banque, mutuelle, badgeuse' })}
+  ${V('i12', sp(4), 'Salariés bloqués par service', barChart(svcRows, { lw: 130, fmt: v => num(v) }), svcRows.map(r => ({ 'Service': r.l, 'Salariés bloqués': r.v })))}
+  ${V('i13', 12, 'Détail de ce qui bloque le passage en paie', detRows.length ? `<div style="overflow:auto;max-height:460px"><table class="bi-t"><thead><tr><th>Gravité</th><th>Salarié</th><th>Service</th><th>Source</th><th>Motif et détail</th><th>Étape bloquée</th><th class="r">Brut concerné</th><th>Responsable</th><th>Statut</th><th></th></tr></thead><tbody>${detRows.map(r => `<tr style="${r.done ? 'opacity:.55' : ''}"><td>${pill(SEV[r.sev][0], SEV[r.sev][1])}</td><td><b>${esc((r.c.prenom || '') + ' ' + (r.c.nom || ''))}</b><br><small style="color:#605E5C">${esc(r.c.matricule || '')}</small></td><td>${esc(svc(r.c.code_service))}</td><td>${esc(r.src)}</td><td><b>${esc(r.motif)}</b><br><small style="color:#605E5C">${esc(r.det)}</small></td><td>${esc(r.step)}</td><td class="r">${eur(r.brut)}</td><td>${esc(r.owner)}</td><td>${r.done ? pill('Traité', '#107C10') : pill('Ouvert', '#D13438')}</td><td>${r.done ? '' : `<button type="button" class="bi-clr" data-bi="${r.step === 'Intégration' || r.src.startsWith('Interface') ? 'itfok' : 'gopaie'}" data-id="${esc(r.step === 'Intégration' || r.src.startsWith('Interface') ? r.key : 'ctl')}">${r.step === 'Intégration' || r.src.startsWith('Interface') ? 'Marquer corrigé' : 'Traiter dans la paie ↗'}</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<div class="bi-empty">Aucun blocage : tous les salariés de la période passent en paie.</div>`, exportRows, { sub: open.length + ' ouverte(s) · ' + (rows.length - open.length) + ' traitée(s) · cliquer sur « Traiter » pour corriger' })}
+  ${V('i14', sp(7), 'État des interfaces', `<table class="bi-t"><thead><tr><th>Interface</th><th>Dernier passage</th><th class="r">Exécutions 30 j</th><th class="r">Enregistrements</th><th class="r">Rejets</th><th class="r">Sans rejet</th></tr></thead><tbody>${itf.map(x => `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${light(x)};margin-right:7px"></span>${esc(x.n)}${x.pay ? ' <small style="color:#605E5C">· paie</small>' : ''}${x.on ? '' : ' <small style="color:#A19F9D">(suspendue)</small>'}</td><td>${x.last ? D(x.last.at.slice(0, 10)).toLocaleDateString(LOC()) : '—'}</td><td class="r">${x.runs}</td><td class="r">${num(x.recs)}</td><td class="r"${x.ko ? ' style="color:#D13438;font-weight:600"' : ''}>${x.ko}</td><td class="r">${pct(x.ok, 0)}</td></tr>`).join('')}</tbody></table><div style="margin-top:8px"><button type="button" class="bi-clr" data-bi="goimp">Ouvrir le centre d’intégration ↗</button></div>`, itf.map(x => ({ 'Interface': x.n, 'Dernier passage': x.last ? x.last.at.slice(0, 16).replace('T', ' ') : '', 'Exécutions 30 j': x.runs, 'Enregistrements': x.recs, 'Rejets': x.ko, 'Taux sans rejet (%)': x.ok == null ? '' : Math.round(x.ok) })))}
+  ${V('i15', sp(5), 'Avancement du cycle de paie', `<table class="bi-t"><thead><tr><th>Étape</th>${pers.map(p => `<th class="r">${esc(mLabel(p))}</th>`).join('')}</tr></thead><tbody>${P.steps(ym).map((s, i) => `<tr><td>${esc(s.l)}</td>${pers.map(p => { const x = P.steps(p)[i]; return `<td class="r">${x.done ? '<span style="color:#107C10;font-weight:700" title="' + esc(x.done.by + ' · ' + x.done.at.slice(0, 10)) + '">✓</span>' : '<span style="color:#A19F9D">○</span>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`, P.steps(ym).map((s, i) => Object.assign({ 'Étape': s.l }, Object.fromEntries(pers.map(p => [p, P.steps(p)[i].done ? 'Validée' : 'À faire'])))))}
+  </div>`;
+}
+function deckItf() {
+  const X = window.__EUN_DECK, z = itfData(data()); if (!X || !X.Deck || !z) return null;
+  const { C: Cc, nf, pc } = X, { P, ym, popIds, integrated, open, blockedIds, rows, R30 } = z;
+  const Dk = X.Deck({ L: L3, accent: '#1F63C6', accent2: '#D13438', module: 'Monitoring des interfaces paie', sections: [{ key: 'itf', t: 'Passage en paie', d: P.label(ym) }], source: 'Source : SIRH Eunomia, module Paie et centre d’intégration · ' + P.label(ym) });
+  const rate = popIds.length ? integrated.length / popIds.length * 100 : 0, mot = {}; open.forEach(r => { mot[r.motif] = (mot[r.motif] || 0) + 1; });
+  Dk.slide('itf', pc(rate, 1) + ' des salariés passent en paie en ' + P.label(ym).toLowerCase() + ', ' + blockedIds.size + ' sont bloqués', 'Entonnoir du SIRH à la paie et motifs de blocage', els => {
+    els.push(...X.card(36, 106, 430, 394, { title: 'Motifs des anomalies ouvertes', sub: open.length + ' anomalie(s)' }), ...X.hbar(52, 150, 398, 330, Object.entries(mot).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([l, v]) => ({ l, v, c: Cc.NEG })), { lw: 170, fmt: v => nf(v, 0) }));
+    els.push(...X.card(478, 106, 446, 394, { title: 'Blocages à traiter en priorité', sub: 'par montant de brut concerné' }), ...X.table(486, 144, 430, ['Salarié', 'Motif', 'Brut'], open.filter(r => r.sev === 'bloq').sort((a, b) => b.brut - a.brut).slice(0, 9).map(r => [(r.c.prenom || '') + ' ' + (r.c.nom || ''), r.motif, nf(r.brut, 0) + ' €']), { cw: [.32, .5, .18], rh: 34, s: 7.4 }));
+  }, 'Taux de passage en paie : salariés de la période sans anomalie bloquante ouverte, rapportés aux salariés à payer.');
+  return Dk.finish();
+}
+
 function render(keep) {
   if (!st.open) return;
   if (!canSee()) { closeBI(); return; }
@@ -423,7 +509,7 @@ function render(keep) {
   const cv = o.querySelector('.bi-canvas'), sy = cv ? cv.scrollTop : 0;
   if (!PAGES().some(p => p[0] === st.page)) st.page = 'syn';
   EXPORT = {};
-  const dd = data(), P = { syn: pageSyn, mov: pageMov, demo: pageDemo, abs: pageAbs, pay: pagePay, rec: pageRec }[st.page];
+  const dd = data(), P = { syn: pageSyn, mov: pageMov, demo: pageDemo, abs: pageAbs, pay: pagePay, rec: pageRec, itf: pageItf }[st.page];
   const pg = PAGES().find(p => p[0] === st.page);
   o.innerHTML = `<div class="bi-top">${window.__EUN_MENU ? window.__EUN_MENU.html('bi', {}) : ''}<button type="button" class="lg" data-bi="home" title="${esc(L3('Retour à la page d’accueil', 'Back to home page', 'Zur Startseite'))}"><i>E</i>Eunomia</button><span class="sep"></span><h1>${esc(L3('Analytics RH', 'HR analytics', 'HR-Analytics'))}</h1><small>${esc(L3('Rapport', 'Report', 'Bericht'))} · ${esc(pg[1])}</small><span class="sp"></span>
     <button type="button" class="tb" data-bi="refresh" title="${esc(L3('Actualiser les données', 'Refresh data', 'Daten aktualisieren'))}"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg>${esc(L3('Actualiser', 'Refresh', 'Aktualisieren'))}</button>
@@ -862,7 +948,7 @@ const PAGE2SEC = { syn: 'syn', mov: 'mov', demo: 'demo', abs: 'abs', pay: 'pay',
 function exportDeck(only, fmt) {
   try {
     const X = window.__EUN_DECK, sec = only ? PAGE2SEC[only] || null : null, name = 'Analytics-RH-' + (only || L3('rapport-complet', 'full-report', 'Gesamtbericht')) + '-' + TODAY();
-    let slides = X && X.Deck ? deckBuild(sec) : null;
+    let slides = X && X.Deck ? (only === 'itf' ? deckItf() : deckBuild(sec)) : null;
     const meta = { title: L3('Analytics RH', 'HR analytics', 'HR-Analytics') + ' — ' + range().label, author: user() ? user().prenom + ' ' + user().nom : 'Eunomia', accent: '#5B5BF6', accent2: '#06B6D4' };
     if (slides && slides.length && fmt === 'preview' && X.preview) { X.preview(slides, { title: meta.title, accent: meta.accent, accent2: meta.accent2, onExport: f => exportDeck(only, f) }); return; }
     if (slides && slides.length) X.save(name, slides, meta, fmt);
@@ -885,6 +971,9 @@ document.addEventListener('click', ev => {
   if (!b) { if (st.menu && !ev.target.closest('.bi-dd,.vm,.pmenu')) { st.menu = null; render(true); } return; }
   const act = b.getAttribute('data-bi'), id = b.getAttribute('data-id');
   switch (act) {
+    case 'gopaie': closeBI(); if (window.__PAY_API) window.__PAY_API.open(id || 'ctl', st.payYm); break;
+    case 'goimp': closeBI(); try { E().go('imp'); } catch (e) {} break;
+    case 'itfok': { const d = DB(); d.ixp = d.ixp || {}; d.ixp.rej = d.ixp.rej || {}; d.ixp.rej[id] = { at: new Date().toISOString(), by: user() ? user().prenom + ' ' + user().nom : '' }; try { d.audit = d.audit || []; d.audit.unshift({ at: new Date().toISOString(), by: user() ? user().prenom + ' ' + user().nom : '', a: 'Monitoring paie : blocage d’interface corrigé (' + id + ')' }); E().save(); } catch (e) {} render(true); break; }
     case 'home': closeBI(); try { E().go('accueil'); } catch (e) {} break;
     case 'page': st.page = id; st.menu = null; st.focus = null; render(); { const c = document.querySelector('#eun-bi .bi-canvas'); if (c) c.scrollTop = 0; } break;
     case 'refresh': st.refreshed = new Date(); render(true); try { E().toast(L3('Données actualisées.', 'Data refreshed.', 'Daten aktualisiert.'), 'o'); } catch (e) {} break;

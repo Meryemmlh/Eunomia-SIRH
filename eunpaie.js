@@ -213,7 +213,7 @@ const nextStep = ym => STEPS.find(s => !doneSt(ym, s[0]));
 function header() {
   const ym = YM(), o = per(ym), n = paidIn(ym).length, nx = nextStep(ym);
   return `<div class="py-top"><div><div class="py-ey">Rémunération et paie · France</div><div class="py-h1">Paie</div><p>Cycle mensuel de paie des salariés des sites français (${FR_SITES.join(', ')}) : variables, contrôles, calcul, validation, virements, DSN et clôture.</p></div>
-  <div class="py-per"><label><span>Période de paie</span><select data-pyf="ym">${periods().map(p => `<option value="${p}"${p === ym ? ' selected' : ''}>${ymCap(p)}${per(p).steps.clo ? ' · clôturée' : ''}</option>`).join('')}</select></label>${closed(ym) ? badge('Période clôturée', 'o') : nx ? badge('Étape en cours : ' + nx[1], 'w') : ''}<small>${n} bulletin(s) · ${abroad().length} salarié(s) des sites étrangers en paie locale</small></div></div>
+  <div class="py-per"><label><span>Période de paie</span><select data-pyf="ym">${periods().map(p => `<option value="${p}"${p === ym ? ' selected' : ''}>${ymCap(p)}${per(p).steps.clo ? ' · clôturée' : ''}</option>`).join('')}</select></label>${closed(ym) ? badge('Période clôturée', 'o') : nx ? badge('Étape en cours : ' + nx[1], 'w') : ''}${window.__BI_API ? B(svg('M4 20V10M10 20V4M16 20v-7M22 20H2', 14) + ' Monitoring Power BI', 'bi', '', 'ghost sm') : ''}<small>${n} bulletin(s) · ${abroad().length} salarié(s) des sites étrangers en paie locale</small></div></div>
   <div class="py-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" class="${st.tab === k ? 'on' : ''}" data-py="tab" data-id="${k}">${esc(l)}${k === 'ctl' ? (() => { const n2 = anomalies(ym).filter(a => a.lvl === 'bloq' && !o.just[a.key]).length; return n2 ? `<span class="py-cnt">${n2}</span>` : ''; })() : ''}</button>`).join('')}</div>`;
 }
 function cycleV() {
@@ -440,6 +440,7 @@ function act(a, id, el) {
     case 'varexp': dl('variables_paie_' + ym + '.csv', csv([['matricule', 'nom', 'hs25', 'hs50', 'prime', 'primeObj', 'tr', 'acompte']].concat(paidIn(ym).map(c => { const v = varsOf(ym, c); return [c.matricule, nm(c), v.hs25, v.hs50, v.prime, v.primeObj, v.tr, v.acompte]; }))), 'text/csv;charset=utf-8'); break;
     case 'jexp': { const S2 = paidIn(ym).map(c => slip(c, ym)); dl('journal_paie_' + ym + '.csv', csv([['matricule', 'nom', 'service', 'brut', 'cotisations_salariales', 'cotisations_patronales', 'net_avant_impot', 'net_imposable', 'pas', 'net_paye', 'cout_employeur']].concat(S2.map(s => [s.c.matricule, nm(s.c), s.c.code_service, s.brut, r2(s.cotS - s.redHS), s.cotP, s.netAvant, s.netImp, s.pas, s.netPaye, s.cout].map(v => typeof v === 'number' ? String(v).replace('.', ',') : v)))), 'text/csv;charset=utf-8'); break; }
     case 'aexp': dl('ecriture_paie_' + ym + '.csv', csv([['journal', 'date', 'compte', 'libelle', 'debit', 'credit']].concat(journal(ym).map(x => ['PAIE', ym + '-' + lastDay(ym), x.cpt, x.lib + ' ' + ymLabel(ym), x.sens === 'D' ? String(x.m).replace('.', ',') : '', x.sens === 'C' ? String(x.m).replace('.', ',') : '']))), 'text/csv;charset=utf-8'); break;
+    case 'bi': if (window.__BI_API) window.__BI_API.open('itf'); break;
     case 'simmode': st.simMode = id; paint(); break;
     case 'pdef': DB().pay.params = JSON.parse(JSON.stringify(DEF)); Object.keys(MEMO).forEach(k => delete MEMO[k]); save(); toast('Paramètres rétablis.'); paint(); break;
   }
@@ -483,7 +484,14 @@ function onRender() {
 }
 window.addEventListener('eun:render', onRender);
 if (window.__EUN) setTimeout(onRender, 0);
-window.__PAY_API = { calc: (id, ym) => { ensure(); return slip(C(id), ym || curYM()); }, totals: ym => { ensure(); return totals(ym || curYM()); }, slipPdf: (id, ym) => { ensure(); return slipPdf(C(id), ym || curYM()); }, ensure };
+window.__PAY_API = {
+  periods: () => { ensure(); return periods(); }, cur: () => curYM(), label: ymCap,
+  steps: ym => { ensure(); const o = per(ym); return STEPS.map(([k, l]) => ({ k, l, done: o.steps[k] || null })); },
+  population: ym => { ensure(); return paidIn(ym).map(c => c.id); },
+  inScope: () => { ensure(); return pop().map(c => c.id); }, abroad: () => abroad().map(c => c.id),
+  anomalies: ym => { ensure(); const o = per(ym); return anomalies(ym).map(a => ({ key: a.key, cid: a.c.id, lvl: a.lvl, t: a.t, d: a.d, done: o.just[a.key] || null })); },
+  open: (tab, ym) => { st.tab = tab || 'cyc'; if (ym) st.ym = ym; st.open = null; try { E().go('paie'); } catch (e) {} },
+  calc: (id, ym) => { ensure(); return slip(C(id), ym || curYM()); }, totals: ym => { ensure(); return totals(ym || curYM()); }, slipPdf: (id, ym) => { ensure(); return slipPdf(C(id), ym || curYM()); }, ensure };
 
 function ensureCss() {
   if (document.getElementById('py-css')) return;
