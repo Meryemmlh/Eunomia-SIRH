@@ -121,6 +121,17 @@ function ensureAcl() {
   try { const D = E().DB; if (D.acl && D.acl.users) return; D.acl = { users: { 1001: { grant: [['stats', 'Analytics'], ['pa', 'People Analytics'], ['pbi', 'Power BI'], ['orga', 'Organisation'], ['annuaire', 'Annuaire']].map(([v]) => ({ v, until: '', reason: 'Direction générale : pilotage de l’ensemble de l’entreprise', by: 'Anne ROBERT', at: '2026-09-01T09:00:00.000Z' })), deny: [] } }, log: [{ at: '2026-09-01T09:00:00.000Z', by: 'Anne ROBERT', who: 1001, txt: 'Accès Analytics, People Analytics, Power BI, Organisation et Annuaire accordés (direction générale)' }] }; E().save(); } catch (e) {}
 }
 let aclCss = '';
+/* message d'erreur explicite en cas de tentative d'accès à un autre dossier */
+function denied(kind, target) {
+  try { const D = E().DB, u = E().S.user; D.audit = D.audit || []; D.audit.unshift({ at: new Date().toISOString(), by: u ? u.prenom + ' ' + u.nom : '?', a: 'Accès refusé : tentative de consultation ' + (kind === 'mgr' ? 'd’un dossier hors de son équipe' : kind === 'view' ? 'd’une page non autorisée' : 'du dossier d’un autre collaborateur') + (target ? ' (' + target + ')' : '') }); E().save(); } catch (e) {}
+  const old = document.getElementById('eun-403'); if (old) old.remove();
+  const T = kind === 'mgr' ? ['Accès refusé', 'Ce dossier n’appartient pas à votre équipe. En tant que manager, vous ne pouvez consulter que les dossiers de vos collaborateurs directs.'] : kind === 'view' ? ['Accès refusé', 'Cette page n’est pas ouverte à votre profil. Si vous en avez besoin, demandez l’accès à la DRH ou au service RH.'] : ['Accès refusé', 'Vous ne pouvez pas consulter la fiche d’un autre collaborateur : seul votre propre dossier vous est accessible.'];
+  document.body.insertAdjacentHTML('beforeend', `<div id="eun-403" role="alertdialog" aria-modal="true" aria-labelledby="eun-403-t" aria-describedby="eun-403-d"><div class="e4-b"><span class="e4-i" aria-hidden="true">!</span><h2 id="eun-403-t">${T[0]}</h2><p id="eun-403-d">${T[1]}</p><small>Erreur 403 · tentative enregistrée dans le journal d’audit</small><div class="e4-r"><button type="button" class="btn" data-e403="close">${kind === 'mgr' ? 'Retour à mon équipe' : kind === 'view' ? 'Retour à l’accueil' : 'Retour à mon dossier'}</button></div></div></div>`);
+  if (!document.getElementById('e403-css')) { const st = document.createElement('style'); st.id = 'e403-css'; st.textContent = '#eun-403{position:fixed;inset:0;z-index:10000;background:rgba(10,24,44,.55);display:flex;align-items:center;justify-content:center;padding:16px}#eun-403 .e4-b{background:#fff;border-radius:16px;max-width:440px;width:100%;padding:26px 26px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.3);border-top:5px solid #B42318}#eun-403 .e4-i{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#FDECEC;color:#B42318;font:800 26px system-ui,sans-serif}#eun-403 h2{margin:12px 0 6px;font-size:20px;color:#7A1A12}#eun-403 p{margin:0 0 8px;color:#33475B;font-size:14px;line-height:1.5}#eun-403 small{display:block;color:#64748B;font-size:11.5px;margin-bottom:14px}#eun-403 .e4-r{display:flex;justify-content:center}'; document.head.appendChild(st); }
+  setTimeout(() => { const b = document.querySelector('#eun-403 [data-e403]'); if (b) b.focus(); }, 30);
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-e403]'); if (b || (e.target && e.target.id === 'eun-403')) { const m = document.getElementById('eun-403'); if (m) m.remove(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('eun-403'); if (m) m.remove(); } });
 function collab() {
   const S = E() && E().S; if (!S || !S.uid) { flag('eunColr', false); flag('eunMgr', false); return; }
   ensureAcl();
@@ -135,12 +146,12 @@ function collab() {
   const v = S.view, team = c => c && (c.id == u.id || c.id_manager == u.id);
   const other = (v === 'fiche' || v === 'fiche0') && S.id != null && S.id != u.id && !(L === 'M' && team(E().C(+S.id)));
   const n = E().NAV.find(x => x[0] === v), blocked = n && !allowed(u, n);
-  if (blocked || other) { fixing = true; if (other) { S.view = L === 'M' ? 'collabs' : 'fiche'; S.id = L === 'M' ? null : u.id; try { E().toast(L === 'M' ? 'Accès limité aux membres de votre équipe.' : 'Vous ne pouvez consulter que votre propre dossier.', 'w'); } catch (e) {} } else { S.view = 'accueil'; S.id = null; try { E().toast('Accès non autorisé pour votre profil : demandez-le à la DRH ou au service RH.', 'w'); } catch (e) {} } E().render(); fixing = false; }
+  if (blocked || other) { fixing = true; const tgt = other ? E().C(+S.id) : null, tn = tgt ? tgt.prenom + ' ' + tgt.nom : (n ? n[1] : v); if (other) { S.view = L === 'M' ? 'collabs' : 'fiche'; S.id = L === 'M' ? null : u.id; } else { S.view = 'accueil'; S.id = null; } E().render(); fixing = false; denied(other ? (L === 'M' ? 'mgr' : 'coll') : 'view', tn); }
 }
 document.addEventListener('click', e => {
   if (!isColl() && !isMgr()) return; const b = e.target.closest('[data-a="fiche"],[data-a="nav"][data-v="fiche"],[data-a="go"][data-v="fiche"]'); if (!b) return;
   const id = b.getAttribute('data-v') === 'fiche' ? b.getAttribute('data-id') : b.getAttribute('data-v'); if (!id) return; const u = E().S.user, c = E().C(+id);
-  const ok = id == u.id || (isMgr() && c && c.id_manager == u.id); if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); try { E().toast(isMgr() ? 'Accès limité aux membres de votre équipe.' : 'Vous ne pouvez consulter que votre propre dossier.', 'w'); } catch (x) {} }
+  const ok = id == u.id || (isMgr() && c && c.id_manager == u.id); if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); denied(isMgr() ? 'mgr' : 'coll', c ? c.prenom + ' ' + c.nom : ''); }
 }, true);
 window.__EUN_ACL = { DEF, NOGRANT, LT, allowed, grantsOf, deniesOf, defRestricted, ensure: ensureAcl, apply: () => { aclCss = '_'; collab(); } };
 const onR = () => { css(); guard(); menu(); collab(); try { flag('eunNosw', !!auth() && !isRHAuth()); } catch (e) {} };
