@@ -781,7 +781,7 @@ function paint(keepScroll) {
     ${col || isMgrOnly() ? '' : `<button type="button" class="oc-close" data-oc="deck">▶ ${esc(L3('Présentation', 'Presentation', 'Präsentation'))}</button>`}
     ${col ? '' : `<button type="button" class="oc-close" data-oc="classic" title="${esc(L3('Organigramme d’origine, avec les demandes de création de poste et leur circuit de validation', 'Original chart with position requests and approval workflow', 'Ursprüngliches Organigramm mit Stellenanträgen'))}">${esc(L3('Demandes de poste', 'Position requests', 'Stellenanträge'))}</button>`}
 </div>
-  <div class="oc-tabs" role="tablist">${TABS.map(([k2, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k2 && !st.mg}" class="${st.tab === k2 ? 'on' : ''}" data-oc="tab" data-id="${k2}">${esc(l)}</button>`).join('')}</div>
+  <div class="oc-tabs" role="tablist">${TABS.map(([k2, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k2 && !st.mg}" class="${st.tab === k2 ? 'on' : ''}" data-oc="tab" data-id="${k2}">${esc(l)}</button>`).join('')}${isCol() ? `<span class="oc-ro" style="margin:auto 0 auto auto" title="${esc(L3('Vous pouvez consulter l’organigramme sans le modifier ni ouvrir la fiche de vos collègues.', 'You can view the org chart without editing it or opening colleagues’ profiles.', 'Nur Ansicht.'))}">👁 ${esc(L3('Consultation seule', 'View only', 'Nur Ansicht'))}</span>` : ''}</div>
   ${st.mg ? '' : `<div class="oc-bar">
     ${chart ? `<label>${esc(L3('Rechercher par', 'Search by', 'Suchen nach'))}<select data-of="by"><option value="people"${st.by === 'people' ? ' selected' : ''}>${esc(L3('Personnes', 'People', 'Personen'))}</option><option value="pos"${st.by === 'pos' ? ' selected' : ''}>${esc(L3('Postes', 'Positions', 'Stellen'))}</option><option value="code"${st.by === 'code' ? ' selected' : ''}>${esc(L3('Code poste', 'Position code', 'Stellencode'))}</option></select></label>
     <label>${esc(L3('Service', 'Department', 'Abteilung'))}<select data-of="svc" aria-label="${esc(L3('Filtrer par service', 'Filter by department', 'Nach Abteilung filtern'))}"><option value="">${esc(L3('Tous les services', 'All departments', 'Alle Abteilungen'))}</option>${[...new Set([...M.nodes.values()].filter(n => !n.root && n.svc && inScope(M, n.id)).map(n => n.svc))].sort((a, b) => svcName(a).localeCompare(svcName(b))).map(k => `<option value="${esc(k)}"${st.svc === k ? ' selected' : ''}>${esc(svcName(k))} · ${[...M.nodes.values()].filter(n => !n.root && n.svc === k && inScope(M, n.id) && (st.tab !== 'people' || n.holder)).length}</option>`).join('')}</select></label>
@@ -789,7 +789,6 @@ function paint(keepScroll) {
     <span class="oc-sp"></span>
     <label>${esc(L3('À la date du', 'As of', 'Stichtag'))}<input type="date" data-of="asOf" value="${st.asOf}"></label>
     ${chart ? `<button type="button" class="oc-ic" data-oc="zout" title="${esc(L3('Zoom arrière', 'Zoom out', 'Verkleinern'))}"${st.zoom <= 0.3 ? ' disabled' : ''}>${IC.minus}</button><span class="oc-zv">${Math.round(st.zoom * 100)} %</span><button type="button" class="oc-ic" data-oc="zin" title="${esc(L3('Zoom avant', 'Zoom in', 'Vergrößern'))}"${st.zoom >= 1.6 ? ' disabled' : ''}>${IC.plus}</button><button type="button" class="oc-ic" data-oc="zfit" title="${esc(L3('Ajuster à l’écran', 'Fit to screen', 'An Bildschirm anpassen'))}">${IC.fit}</button>
-    ${isCol() ? `<span class="oc-ro" title="${esc(L3('Vous pouvez consulter l’organigramme sans le modifier ni ouvrir la fiche de vos collègues.', 'You can view the org chart without editing it or opening colleagues’ profiles.', 'Nur Ansicht.'))}">👁 ${esc(L3('Consultation seule', 'View only', 'Nur Ansicht'))}</span>` : ''}
     <button type="button" class="oc-ic" data-oc="menu" data-id="eye" title="${esc(L3('Options d’affichage', 'Display options', 'Anzeigeoptionen'))}" aria-haspopup="true">${IC.eye}${st.menu === 'eye' ? pop : ''}</button>` : ''}
     ${col ? '' : `<button type="button" class="oc-ic" data-oc="aLower" data-id="${esc(st.pop || st.sel || st.focus)}" title="${esc(rh ? L3('Créer un poste', 'Add position', 'Stelle anlegen') : L3('Réservé aux RH', 'HR only', 'Nur HR'))}"${rh ? '' : ' disabled'}>${IC.addPos}</button>
     <button type="button" class="oc-ic" data-oc="aAdd" data-id="${esc(st.pop || st.sel || '')}" title="${esc(rh ? L3('Ajouter un collaborateur à un poste', 'Add employee to a position', 'Mitarbeitende/n zuordnen') : L3('Réservé aux RH', 'HR only', 'Nur HR'))}"${rh ? '' : ' disabled'}>${IC.addPer}</button>
@@ -829,7 +828,11 @@ function goto(id, select = true) {
   paint(false);
   setTimeout(() => { st.hl = null; }, 3500);
 }
-function openOC(tab) { if (typeof tab === 'string' && tab) st.tab = tab; st.open = true; st.menu = null; st.modal = null; st.det = null; st.mg = null; st.pop = null; st.cm = null; paint(false); }
+function openOC(tab) { if (typeof tab === 'string' && tab) st.tab = tab; st.open = true; st.menu = null; st.modal = null; st.det = null; st.mg = null; st.pop = null; st.cm = null;
+  /* manager et collaborateur : l'organigramme s'ouvre déplié sur leur propre place (équipe visible d'emblée) */
+  try { if (isMgrOnly() || isCol()) { const M = model(), u = user(), mine = u && [...M.nodes.values()].find(n => !n.root && n.holder && n.holder.id == u.id);
+    if (mine) { if (isCol()) { st.tab = 'people'; return goto(mine.id, false); } st.focus = mine.id; st.exp.add(mine.id); } } } catch (e) {}
+  paint(false); }
 function closeOC() { st.open = false; st.modal = null; st.det = null; st.mg = null; st.pop = null; st.cm = null; ['eun-oc', 'eun-oc-modal', 'eun-oc-det'].forEach(id => { const n = document.getElementById(id); if (n) n.remove(); }); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
 
 /* ---------------- événements ---------------- */
