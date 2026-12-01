@@ -395,3 +395,34 @@ tr.dm-new td{background:#ECFDF3!important;transition:background 1s}
   document.head.appendChild(s);
 }
 })();
+
+/* Barre d'outils du bas (démo soutenance, guide, aide, langue, données) : repliable à volonté,
+   masquée automatiquement quand le menu ☰ est ouvert pour pouvoir le parcourir en entier. */
+(function () {
+if (window.__EUN_DOCK) return; window.__EUN_DOCK = 1;
+const K = 'eun_dock_off';
+const off = () => { try { return localStorage.getItem(K) === '1'; } catch (e) { return false; } };
+const setOff = v => { try { localStorage.setItem(K, v ? '1' : '0'); } catch (e) {} };
+const css = document.createElement('style'); css.id = 'eun-dock-css';
+css.textContent = `
+html body .em-panel{z-index:9500!important}
+body.eun-dock-off .fabs,body.eun-dock-off .langsw,body.eun-dock-off #eun-sync,body.eun-dock-off #eun-dockbg,body.eun-dock-off #dm-fab,
+body.eun-menu-open .fabs,body.eun-menu-open .langsw,body.eun-menu-open #eun-sync,body.eun-menu-open #eun-dockbg,body.eun-menu-open #dm-fab,body.eun-menu-open #eun-dock-tg{display:none!important}
+#eun-dock-tg{position:fixed;left:544px;bottom:16px;z-index:9310;height:32px;min-width:32px;padding:0 10px;border-radius:999px;border:1px solid #CBD7E6;background:#fff;color:#0F2A4C;font:700 13px system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 6px 18px rgba(15,42,76,.18);cursor:pointer;display:flex;align-items:center;gap:6px}
+#eun-dock-tg:hover{background:#EEF4FF}#eun-dock-tg:focus-visible{outline:3px solid #FFC72C;outline-offset:2px}
+body.eun-dock-off #eun-dock-tg{left:12px;bottom:12px}
+@media (max-width:700px){#eun-dock-tg{left:auto;right:12px;bottom:12px}}
+@media print{#eun-dock-tg{display:none!important}}`;
+(document.head || document.documentElement).appendChild(css);
+function paint() {
+  const o = off(); document.body.classList.toggle('eun-dock-off', o);
+  let b = document.getElementById('eun-dock-tg');
+  if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'eun-dock-tg'; document.body.appendChild(b); b.addEventListener('click', () => { setOff(!off()); paint(); }); }
+  b.innerHTML = o ? '▴ Outils' : '▾';
+  b.title = o ? 'Afficher les outils (démo soutenance, guide, aide, langue)' : 'Masquer les outils du bas de l’écran';
+  b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!o));
+}
+const menuOpen = () => document.body.classList.toggle('eun-menu-open', !!document.querySelector('.em-panel'));
+function boot() { if (!document.body) return setTimeout(boot, 50); paint(); menuOpen(); new MutationObserver(() => { menuOpen(); if (!document.getElementById('eun-dock-tg')) paint(); }).observe(document.body, { childList: true, subtree: true }); }
+boot();
+})();
