@@ -117,6 +117,7 @@ function read() {
   return true;
 }
 let lastUid = null;
+const isRHu = () => { const u = user(); return !!u && u.profil_acces === 'RH_ADMIN'; };
 function harvest() { // ouvre une fois chaque rubrique repliée pour connaître ses entrées
   const sb = sidebar(); if (!sb || harvesting) return;
   { const u = user(), k = u ? u.id + ':' + u.profil_acces : null; if (k !== lastUid) { lastUid = k; CACHE.clear(); order = []; harvested = new Set(); } } /* changement de profil : on repart de zéro */
@@ -191,12 +192,14 @@ function panelHTML(act) {
     if (gi === 0 && window.__ALM_API && window.__ALM_API.canSee()) { const ti = items.findIndex(x => x.dk); items.splice(ti >= 0 ? ti + 1 : items.length, 0, { label: L3('Ticket Consultants SAP', 'SAP Consultant Tickets', 'SAP-Berater-Tickets'), alm: 1, badge: String(window.__ALM_API.pending() || ''), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6a4 4 0 0 1 8 0v2H8zM6 10h12v6a6 6 0 0 1-12 0zM3 12h3M18 12h3"/></svg>' }); } if (biOk && g === biG && !items.some(x => x.bi)) items = items.concat([{ label: L3('Analytics RH (Power BI)', 'HR analytics (Power BI)', 'HR-Analytics (Power BI)'), bi: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 20V12M10 20V8M15 20v-5M20 20V4"/></svg>' }]);
     if (gi === 0 && window.__PF_API && window.__PF_API.canSee()) { const ai = items.findIndex(x => x.alm || x.dk); items.splice(ai >= 0 ? ai + 1 : items.length, 0, { label: L3('Dossier collaborateur', 'Employee file', 'Mitarbeiterakte'), pf: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>' }); }
     items = items.filter(x => !x.bi || biOk);
+    if (_pr === 'RH_ADMIN') { const ci = items.findIndex(x => x.v === 'collabs'); if (ci >= 0 && !items.some(x => x.gpadm)) items.splice(ci + 1, 0, { label: L3('Gestion administrative', 'HR administration', 'Personalverwaltung'), gpadm: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>' }); }
     if (g === biG && _pr === 'RH_ADMIN') items.push({ label: L3('Présentation COMEX', 'Executive committee deck', 'Vorstandspräsentation'), cx: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 13l3-3 2 2 4-4"/></svg>' });
     const open = st.exp[g] != null ? st.exp[g] : gi === 0;
     const rows = open ? items.map(it => {
       if (it.oc) { const sub = st.ocSub; return `<button type="button" class="em-sub" data-em="ocsub" aria-expanded="${sub}">${it.icon || I.dot}<span class="lb">${esc(it.label)}</span>${sub ? I.down : I.chev}</button>${sub ? OC_TABS().map(([k, l]) => `<button type="button" class="em-sub l2${ocOpen && act.oc === k ? ' on' : ''}" data-em="oc" data-k="${k}">${esc(l)}</button>`).join('') : ''}`; }
       if (it.pf) return `<button type="button" class="em-sub${document.getElementById('eun-pf') ? ' on' : ''}" data-em="pf">${it.icon}<span class="lb">${esc(it.label)}</span></button>`;
       if (it.alm) return `<button type="button" class="em-sub${document.getElementById('eun-alm') ? ' on' : ''}" data-em="alm">${it.icon}<span class="lb">${esc(it.label)}</span>${it.badge && it.badge !== '0' ? `<span class="em-bd" style="background:#1C5A9A">${esc(it.badge)}</span>` : ''}</button>`;
+      if (it.gpadm) return `<button type="button" class="em-sub${E().S.view === 'collabs' && window.__GP_TAB && window.__GP_TAB() === 'adm' ? ' on' : ''}" data-em="gpadm">${it.icon}<span class="lb">${esc(it.label)}</span></button>`;
       if (it.cx) return `<button type="button" class="em-sub" data-em="cx">${it.icon}<span class="lb">${esc(it.label)}</span></button>`;
       if (it.bi) return `<button type="button" class="em-sub${biOpen ? ' on' : ''}" data-em="bi">${it.icon || I.dot}<span class="lb">${esc(it.label)}</span></button>`;
       const on = it.dk ? dkOpen : !ocOpen && !dkOpen && !biOpen && it.on;
@@ -265,6 +268,7 @@ document.addEventListener('click', ev => {
   if (!b) { if (st.open && !ev.target.closest('.em-wrap')) { st.open = false; rp(st.host); } return; }
   ev.preventDefault(); ev.stopPropagation();
   const a = b.getAttribute('data-em');
+  if (a === 'gpadm') { st.open = false; closeOverlays(); rp(st.host); if (!isRHu()) return; try { E().go('collabs'); } catch (e) {} let n = 0; const t = setInterval(() => { const c = document.querySelector('.gp-tabs [data-gp="tab"][data-id="adm"]'); if (c || ++n > 30) { clearInterval(t); if (c) c.click(); } }, 100); return; }
   if (a === 'cx') { st.open = false; closeOverlays(); rp(st.host); try { E().go('recrut'); } catch (e) {} let n = 0; const t = setInterval(() => { const c = document.querySelector('[data-x="comexOpen"]'); if (c || ++n > 30) { clearInterval(t); if (c) c.click(); } }, 100); return; }
   if (a === 'tog') { const w = b.getAttribute('data-h') || 'app'; const was = st.open && st.host === w; st.open = !was; st.host = w; rp(w); return; }
   if (a === 'grp') { const g = b.getAttribute('data-g'); const cur = st.exp[g] != null ? st.exp[g] : order.filter(x => (CACHE.get(x) || []).length)[0] === g; st.exp[g] = !cur; rp(st.host); return; }
