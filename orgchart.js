@@ -165,7 +165,11 @@ function model(at) {
   return { nodes, people, posOf, below, asg };
 }
 const peopleKids = (M, id) => { const out = []; M.nodes.get(id).kids.forEach(k => { const n = M.nodes.get(k); if (n.holder) out.push(k); else out.push(...peopleKids(M, k)); }); return out; };
-const kidsOf = (M, id) => st.tab === 'people' ? peopleKids(M, id) : M.nodes.get(id).kids;
+const kidsOf0 = (M, id) => st.tab === 'people' ? peopleKids(M, id) : M.nodes.get(id).kids;
+/* filtre par service : on ne garde que les cartes du service choisi, en remontant leurs subordonnés du même service */
+const inSvc = n => !st.svc || (n && n.svc === st.svc);
+const kidsOf = (M, id) => { const L = kidsOf0(M, id); if (!st.svc) return L; const out = []; L.forEach(k => { if (inSvc(M.nodes.get(k))) out.push(k); else out.push(...kidsOf(M, k)); }); return out; };
+const countF = (M, id) => kidsOf(M, id).reduce((s, k) => s + 1 + countF(M, k), 0);
 const parentLabel = (M, id) => { const p = id && M.nodes.get(id); return !p || p.root ? company() : (p.title || '—').toUpperCase() + ' (' + p.code + ')'; };
 /* depuis quand le poste est vacant / à recruter */
 function vacancySince(n) {
@@ -265,6 +269,7 @@ const CSS = `#eun-oc{position:fixed;inset:0;z-index:75;background:#F4F7FB;displa
 #eun-oc .oc-fte i u{position:absolute;inset:0 auto 0 0;background:#1F63C6}
 #eun-oc .oc-more{margin-top:-1px;border:1px solid #D8E3F0;border-top:0;background:#fff;border-radius:0 0 8px 8px;padding:3px 12px 4px;font-size:10.5px;color:#1F63C6;cursor:pointer;position:relative;z-index:1}
 #eun-oc .oc-more:hover{background:#EEF4FF}
+#eun-oc .oc-bar select[data-of="svc"]{max-width:170px}#eun-oc .oc-bar input[data-of="q"]{max-width:210px}
 #eun-oc .oc-card.me{outline:3px solid #FFC72C;outline-offset:2px}
 #eun-oc .oc-pcard{width:168px;min-height:150px;align-items:center;text-align:center;gap:4px;padding-top:14px}
 #eun-oc .oc-pcard b.t{text-transform:none;font-size:13px;white-space:normal}
@@ -468,7 +473,7 @@ function cardPeople(M, n) {
 }
 function branch(M, id, depth) {
   const n = M.nodes.get(id), kids = kidsOf(M, id), open = st.exp.has(id) && kids.length;
-  const total = st.tab === 'people' ? countPeople(M, id) : M.below(id);
+  const total = st.svc ? countF(M, id) : st.tab === 'people' ? countPeople(M, id) : M.below(id);
   const card = st.tab === 'people' ? cardPeople(M, n) : cardPos(M, n);
   const more = kids.length && st.show.below ? `<button type="button" class="oc-more" data-oc="tog" data-id="${id}" aria-expanded="${!!open}">${open ? '▲ ' + esc(L3('Replier', 'Collapse', 'Einklappen')) : '▼ ' + total + ' ' + esc(st.tab === 'people' ? L3('personnes en dessous', 'people below', 'Personen darunter') : L3('postes en dessous', 'positions below', 'Stellen darunter'))}</button>` : '';
   return `<li>${card}${more}${open && depth < 12 ? `<ul>${kids.map(k => branch(M, k, depth + 1)).join('')}</ul>` : ''}</li>`;
@@ -771,6 +776,7 @@ function paint(keepScroll) {
   <div class="oc-tabs" role="tablist">${TABS.map(([k2, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k2 && !st.mg}" class="${st.tab === k2 ? 'on' : ''}" data-oc="tab" data-id="${k2}">${esc(l)}</button>`).join('')}</div>
   ${st.mg ? '' : `<div class="oc-bar">
     ${chart ? `<label>${esc(L3('Rechercher par', 'Search by', 'Suchen nach'))}<select data-of="by"><option value="people"${st.by === 'people' ? ' selected' : ''}>${esc(L3('Personnes', 'People', 'Personen'))}</option><option value="pos"${st.by === 'pos' ? ' selected' : ''}>${esc(L3('Postes', 'Positions', 'Stellen'))}</option><option value="code"${st.by === 'code' ? ' selected' : ''}>${esc(L3('Code poste', 'Position code', 'Stellencode'))}</option></select></label>
+    <label>${esc(L3('Service', 'Department', 'Abteilung'))}<select data-of="svc" aria-label="${esc(L3('Filtrer par service', 'Filter by department', 'Nach Abteilung filtern'))}"><option value="">${esc(L3('Tous les services', 'All departments', 'Alle Abteilungen'))}</option>${[...new Set([...M.nodes.values()].filter(n => !n.root && n.svc).map(n => n.svc))].sort((a, b) => svcName(a).localeCompare(svcName(b))).map(k => `<option value="${esc(k)}"${st.svc === k ? ' selected' : ''}>${esc(svcName(k))} · ${[...M.nodes.values()].filter(n => !n.root && n.svc === k && (st.tab !== 'people' || n.holder)).length}</option>`).join('')}</select></label>
     <label>${esc(L3('Rechercher', 'Search', 'Suchen'))}<span class="oc-srch"><input type="text" data-of="q" value="${esc(st.q)}" placeholder="${esc(L3('Rechercher dans l’organigramme', 'Search org chart', 'Im Organigramm suchen'))}" autocomplete="off">${sug}</span></label>` : ''}
     <span class="oc-sp"></span>
     <label>${esc(L3('À la date du', 'As of', 'Stichtag'))}<input type="date" data-of="asOf" value="${st.asOf}"></label>
@@ -849,7 +855,9 @@ document.addEventListener('click', ev => {
     case 'home': closeOC(); try { E().S.f = E().S.f || {}; E().go('accueil'); } catch (e) {} break;
     case 'classic': closeOC(); try { E().go('orga'); } catch (e) {} break;
     case 'tab': st.tab = id; st.mg = null; st.menu = null; st.sug = []; st.pop = null; st.cm = null; paint(false); break;
-    case 'sel': if (ev.target.closest('.dots')) break; st.sel = id; st.pop = id; st.cm = null; st.qact = false; st.menu = null; paint(true); break;
+    case 'sel': if (ev.target.closest('.dots')) break;
+      if (isRH()) { const n0 = model().nodes.get(id); if (n0 && !n0.root && n0.holder) { closeOC(); try { E().go('fiche', n0.holder.id); } catch (e2) {} break; } }
+      st.sel = id; st.pop = id; st.cm = null; st.qact = false; st.menu = null; paint(true); break;
     case 'cmenu': st.cm = st.cm === id ? null : id; st.pop = null; paint(true); break;
     case 'qact': st.qact = !st.qact; paint(true); break;
     case 'qclose': st.pop = null; paint(true); break;
@@ -910,6 +918,7 @@ document.addEventListener('change', ev => {
   const k = f.getAttribute('data-of');
   if (k.startsWith('show.')) { st.show[k.slice(5)] = f.checked; paint(true); }
   else if (k === 'by') { st.by = f.value; suggest(); paint(true); }
+  else if (k === 'svc') { st.svc = f.value; st.focus = 'ROOT'; st.pop = null; st.cm = null; if (st.svc) { const M = model(); M.nodes.forEach((n, id) => { if (n.root || n.svc === st.svc) st.exp.add(id); }); } paint(false); }
   else if (k === 'asOf') { if (/^\d{4}-\d{2}-\d{2}$/.test(f.value)) { st.asOf = f.value; st.pop = null; st.cm = null; paint(false); } }
   else if (k === 'dirSvc' || k === 'dirSite') { st[k] = f.value; paint(true); }
   else if (k === 'mgAct') { const rid = f.getAttribute('data-id'), v = f.value; f.value = ''; if (!isRH() || !st.mg) return; const H = hist()[st.mg.id] || [], r = H.find(x => x.id === rid); if (!r) return; if (v === 'del') { if (!confirmInline('rec' + rid)) return; r.deleted = true; audit('Enregistrement du ' + r.du + ' supprimé sur le poste ' + st.mg.id); save(); st.mg.sel = 0; toast(L3('Enregistrement supprimé.', 'Record deleted.', 'Datensatz gelöscht.')); paint(true); } else if (v === 'edit') { r.deleted = true; st.det = { id: st.mg.id, edit: true, draft: Object.assign({ du: r.du }, r.ch), fromMg: true, restore: rid }; detailModal(); } }
