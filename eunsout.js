@@ -249,11 +249,14 @@ const ost = { svc: '' };
 function orga(main) {
   if (S().view !== 'orga') return; const on = main.querySelector('[data-a="otab"][data-v="org"].on, [data-a="otab"][data-v="org"][aria-selected="true"]'); if (!on) return;
   main.querySelectorAll('#sx-org').forEach(x => x.remove());
-  const tabs = on.parentElement, A = DB().collabs.filter(isA), ok = c => isRH() || !isMgr() || true;
-  const bar = `<div id="sx-org" class="sx-org"><label>Filtrer par service <select data-sxf="osvc"><option value="">Tous les services (organigramme complet)</option>${Object.entries(SVC).filter(([k]) => A.some(c => c.code_service === k)).map(([k, l]) => `<option value="${k}"${ost.svc === k ? ' selected' : ''}>${esc(l)} · ${A.filter(c => c.code_service === k).length}</option>`).join('')}</select></label>${ost.svc ? `<div class="sx-tree">${tree(A.filter(c => c.code_service === ost.svc))}</div>` : ''}</div>`;
+  const tabs = on.parentElement, A0 = DB().collabs.filter(isA), mgr = isMgr() && !isRH();
+  /* manager : uniquement lui-même et sa ligne hiérarchique (équipe directe et indirecte) */
+  const team = (() => { if (!mgr) return null; const me = S().user.id, T = new Set([me]); let ch = true; while (ch) { ch = false; A0.forEach(c => { if (!T.has(c.id) && T.has(c.id_manager)) { T.add(c.id); ch = true; } }); } return T; })();
+  const A = team ? A0.filter(c => team.has(c.id)) : A0;
+  const bar = `<div id="sx-org" class="sx-org"><label>Filtrer par service <select data-sxf="osvc"><option value="">${mgr ? 'Toute mon équipe' : 'Tous les services (organigramme complet)'}</option>${Object.entries(SVC).filter(([k]) => A.some(c => c.code_service === k)).map(([k, l]) => `<option value="${k}"${ost.svc === k ? ' selected' : ''}>${esc(l)} · ${A.filter(c => c.code_service === k).length}</option>`).join('')}</select></label>${ost.svc || mgr ? `<div class="sx-tree">${mgr ? '<p class="sx-mut">Votre périmètre : vous et votre équipe (' + (A.length - 1) + ' collaborateur(s)).</p>' : ''}${tree(ost.svc ? A.filter(c => c.code_service === ost.svc) : A)}</div>` : ''}</div>`;
   tabs.insertAdjacentHTML('afterend', bar);
   const nativeChart = [...main.children].filter(x => x.id !== 'sx-org' && x !== tabs.closest('section, div') && x.contains && !x.contains(tabs) && x.querySelector && x.querySelector('[data-a="omenu"], [data-a="otg"]'));
-  [...main.querySelectorAll('[data-a="omenu"]')].map(b => b.closest('section, .card, .org, div[class*="org"]')).filter(Boolean).forEach(x => { if (!x.contains(tabs) && !x.closest('#sx-org')) x.style.display = ost.svc ? 'none' : ''; });
+  [...main.querySelectorAll('[data-a="omenu"]')].map(b => b.closest('section, .card, .org, div[class*="org"]')).filter(Boolean).forEach(x => { if (!x.contains(tabs) && !x.closest('#sx-org')) x.style.display = ost.svc || mgr ? 'none' : ''; });
 }
 function tree(L) {
   const ids = new Set(L.map(c => c.id)), roots = L.filter(c => !ids.has(c.id_manager)), node = c => { const k = L.filter(x => x.id_manager == c.id).sort((a, b) => (a.nom || '').localeCompare(b.nom || '')); return `<li><button type="button" class="sx-node" data-a="go" data-v="fiche" data-id="${c.id}"><span class="sx-av">${esc((c.prenom || '')[0] + (c.nom || '')[0])}</span><span><b>${esc(c.prenom + ' ' + c.nom)}</b><small>${esc(c.intitule_poste || '')} · ${esc(c.code_service)}</small></span>${k.length ? `<em>${k.length}</em>` : ''}</button>${k.length ? `<ul>${k.map(node).join('')}</ul>` : ''}</li>`; };

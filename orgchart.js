@@ -23,6 +23,10 @@ const user = () => { const s = S(); return s ? s.user : null; };
 const isRH = () => { const u = user(); return !!u && u.profil_acces === 'RH_ADMIN'; };
 /* collaborateur : organigramme en consultation seule, sans accès aux fiches ni aux postes des collègues */
 const isCol = () => { const u = user(); return !!u && u.profil_acces === 'COLLABORATEUR'; };
+/* manager : périmètre limité à son propre poste et à toute sa ligne hiérarchique */
+const isMgrOnly = () => { const u = user(); return !!u && u.profil_acces === 'MANAGER'; };
+function scopeSet(M) { if (!isMgrOnly()) return null; const u = user(), S = new Set(); const me = [...M.nodes.values()].find(n => !n.root && n.holder && n.holder.id == u.id); if (!me) return S; const add = id => { if (S.has(id)) return; S.add(id); const n = M.nodes.get(id); if (n) n.kids.forEach(add); }; add(me.id); S.me = me.id; return S; }
+const inScope = (M, id) => { const S = scopeSet(M); return !S || S.has(id); };
 const isMe = n => { const u = user(); return !!(u && n && n.holder && n.holder.id == u.id); };
 const collabs = () => { try { return DB().collabs || []; } catch (e) { return []; } };
 const C = id => collabs().find(c => c.id == id);
@@ -168,7 +172,7 @@ const peopleKids = (M, id) => { const out = []; M.nodes.get(id).kids.forEach(k =
 const kidsOf0 = (M, id) => st.tab === 'people' ? peopleKids(M, id) : M.nodes.get(id).kids;
 /* filtre par service : on ne garde que les cartes du service choisi, en remontant leurs subordonnés du même service */
 const inSvc = n => !st.svc || (n && n.svc === st.svc);
-const kidsOf = (M, id) => { const L = kidsOf0(M, id); if (!st.svc) return L; const out = []; L.forEach(k => { if (inSvc(M.nodes.get(k))) out.push(k); else out.push(...kidsOf(M, k)); }); return out; };
+const kidsOf = (M, id) => { const L = kidsOf0(M, id).filter(k => inScope(M, k)); if (!st.svc) return L; const out = []; L.forEach(k => { if (inSvc(M.nodes.get(k))) out.push(k); else out.push(...kidsOf(M, k)); }); return out; };
 const countF = (M, id) => kidsOf(M, id).reduce((s, k) => s + 1 + countF(M, k), 0);
 const parentLabel = (M, id) => { const p = id && M.nodes.get(id); return !p || p.root ? company() : (p.title || '—').toUpperCase() + ' (' + p.code + ')'; };
 /* depuis quand le poste est vacant / à recruter */
@@ -717,7 +721,7 @@ function viewResources(M) {
 function suggest() {
   const q = norm(st.q).trim(); if (q.length < 2) { st.sug = []; return; }
   const M = model(), out = [];
-  M.nodes.forEach(n => { if (n.root) return; const hay = st.by === 'people' ? (n.holder ? nm(n.holder) + ' ' + (n.holder.matricule || '') : '') : st.by === 'code' ? n.code : n.title + ' ' + svcName(n.svc); if (norm(hay).includes(q)) out.push(n); });
+  M.nodes.forEach(n => { if (n.root || !inScope(M, n.id)) return; const hay = st.by === 'people' ? (n.holder ? nm(n.holder) + ' ' + (n.holder.matricule || '') : '') : st.by === 'code' ? n.code : n.title + ' ' + svcName(n.svc); if (norm(hay).includes(q)) out.push(n); });
   st.sug = out.slice(0, 12);
 }
 function csv(rows, name) {
@@ -726,22 +730,24 @@ function csv(rows, name) {
 }
 function exportPositions() {
   const M = model(), rows = [[L3('Code poste', 'Position code', 'Stellencode'), L3('Intitulé', 'Title', 'Bezeichnung'), L3('Département', 'Department', 'Abteilung'), L3('Site', 'Location', 'Standort'), L3('Classification', 'Grade', 'Einstufung'), L3('Titulaire', 'Incumbent', 'Inhaber/in'), L3('Matricule', 'Employee ID', 'Personalnr.'), FTE() + ' ' + L3('occupés', 'filled', 'besetzt'), FTE() + ' ' + L3('budgétés', 'budgeted', 'budgetiert'), L3('Poste N+1', 'Reports to position', 'Übergeordnete Stelle'), L3('Titulaire N+1', 'Manager', 'Vorgesetzte/r'), L3('Statut', 'Status', 'Status')]];
-  M.nodes.forEach(n => { if (n.root) return; const p = M.nodes.get(n.parent); rows.push([n.code, n.title, svcName(n.svc), n.site || '', n.classif || '', n.holder ? nm(n.holder) : '', n.holder ? n.holder.matricule || '' : '', String(n.occ).replace('.', ','), String(n.fte).replace('.', ','), p && !p.root ? p.code : '', p && p.holder ? nm(p.holder) : '', n.holder ? L3('Occupé', 'Filled', 'Besetzt') : n.offer ? L3('Vacant – recrutement ouvert', 'Vacant – open requisition', 'Unbesetzt – offene Stelle') : L3('Vacant', 'Vacant', 'Unbesetzt')]); });
+  M.nodes.forEach(n => { if (n.root || !inScope(M, n.id)) return; const p = M.nodes.get(n.parent); rows.push([n.code, n.title, svcName(n.svc), n.site || '', n.classif || '', n.holder ? nm(n.holder) : '', n.holder ? n.holder.matricule || '' : '', String(n.occ).replace('.', ','), String(n.fte).replace('.', ','), p && !p.root ? p.code : '', p && p.holder ? nm(p.holder) : '', n.holder ? L3('Occupé', 'Filled', 'Besetzt') : n.offer ? L3('Vacant – recrutement ouvert', 'Vacant – open requisition', 'Unbesetzt – offene Stelle') : L3('Vacant', 'Vacant', 'Unbesetzt')]); });
   csv(rows, 'organigramme-postes-' + st.asOf + '.csv');
   audit('Export de l’organigramme des postes (' + st.asOf + ')');
 }
 function exportDirectory() {
   const M = model(), rows = [[L3('Nom', 'Last name', 'Nachname'), L3('Prénom', 'First name', 'Vorname'), L3('Poste', 'Title', 'Stelle'), L3('Département', 'Department', 'Abteilung'), L3('Site', 'Location', 'Standort'), L3('E-mail', 'Email', 'E-Mail'), L3('Responsable', 'Manager', 'Vorgesetzte/r')]];
-  M.people.forEach(c => rows.push([c.nom, c.prenom, poste(c), svcName(c.code_service), c.site || '', c.email || '', nm(C(mgrId(c)))]));
+  const SC = scopeSet(M), okP = c => !SC || [...SC].some(id => { const n = M.nodes.get(id); return n && n.holder && n.holder.id == c.id; });
+  M.people.filter(okP).forEach(c => rows.push([c.nom, c.prenom, poste(c), svcName(c.code_service), c.site || '', c.email || '', nm(C(mgrId(c)))]));
   csv(rows, 'annuaire-' + st.asOf + '.csv');
 }
 
 /* ---------------- vue organigramme ---------------- */
 function viewChart(M) {
   if (!M.nodes.has(st.focus)) st.focus = 'ROOT';
+  const SC = scopeSet(M); if (SC && !SC.has(st.focus)) st.focus = SC.me || 'ROOT';
   if (st.tab === 'people' && st.focus !== 'ROOT' && !M.nodes.get(st.focus).holder) st.focus = 'ROOT';
   const f = M.nodes.get(st.focus);
-  const up = f.root ? '' : `<div class="oc-up"><button type="button" data-oc="up">▲ ${esc(L3('Remonter d’un niveau', 'Up one level', 'Eine Ebene höher'))}</button><i></i></div>`;
+  const up = f.root || (SC && st.focus === SC.me) ? '' : `<div class="oc-up"><button type="button" data-oc="up">▲ ${esc(L3('Remonter d’un niveau', 'Up one level', 'Eine Ebene höher'))}</button><i></i></div>`;
   const qv = st.pop && M.nodes.has(st.pop) ? quickView(M, M.nodes.get(st.pop)) : '';
   const cm = st.cm && M.nodes.has(st.cm) ? `<div class="oc-cm" id="oc-cm">${actionsMenu(M, st.cm)}</div>` : '';
   return `<div class="oc-body"><div class="oc-canvas" id="oc-canvas"><div class="oc-zoom" id="oc-zoom" style="zoom:${st.zoom}">${up}<div class="oc-tree"><ul>${branch(M, st.focus, 0)}</ul></div></div></div>${qv}${cm}</div>`;
@@ -762,21 +768,22 @@ function paint(keepScroll) {
   const cv = document.getElementById('oc-canvas'), sx = cv ? cv.scrollLeft : 0, sy = cv ? cv.scrollTop : 0;
   const qvEl = document.getElementById('oc-qv'), qsy = qvEl ? qvEl.scrollTop : 0;
   const act = document.activeElement, actOf = act && act.getAttribute && act.getAttribute('data-of'), selS = act && act.selectionStart;
+  if (isMgrOnly() && !['people', 'pos'].includes(st.tab)) st.tab = 'people';
   const col = isCol(); if (col) { if (st.tab !== 'people') st.tab = 'people'; st.mg = null; st.det = null; st.modal = null; st.cm = null; st.qact = false; if (st.pop && !isMe(model().nodes.get(st.pop))) st.pop = null; }
   const M = model(), rh = isRH(), chart = !st.mg && (st.tab === 'pos' || st.tab === 'people');
-  const TABS0 = [['people', L3('Organigramme', 'Org chart', 'Organigramm')], ['pos', L3('Organigramme des postes', 'Position org chart', 'Stellenorganigramm')], ['struct', L3('Structure de l’entreprise', 'Company structure', 'Unternehmensstruktur')], ['dir', L3('Annuaire', 'Directory', 'Verzeichnis')], ['res', L3('Ressources', 'Resources', 'Ressourcen')]], TABS = col ? TABS0.slice(0, 1) : TABS0;
+  const TABS0 = [['people', L3('Organigramme', 'Org chart', 'Organigramm')], ['pos', L3('Organigramme des postes', 'Position org chart', 'Stellenorganigramm')], ['struct', L3('Structure de l’entreprise', 'Company structure', 'Unternehmensstruktur')], ['dir', L3('Annuaire', 'Directory', 'Verzeichnis')], ['res', L3('Ressources', 'Resources', 'Ressourcen')]], TABS = col ? TABS0.slice(0, 1) : isMgrOnly() ? TABS0.slice(0, 2) : TABS0;
   const pop = st.menu === 'eye' ? `<div class="oc-pop" role="menu"><h4>${esc(L3('Afficher sur les cartes', 'Show on cards', 'Auf Karten anzeigen'))}</h4>${[['code', L3('Code poste', 'Position code', 'Stellencode')], ['svc', L3('Organisation et famille', 'Organisation and family', 'Organisation und Familie')], ['site', L3('Sous-famille', 'Sub family', 'Unterfamilie')], ['classif', L3('Classification', 'Grade', 'Einstufung')], ['contrat', L3('Type de contrat', 'Contract type', 'Vertragsart')], ['holder', L3('Titulaire', 'Incumbent', 'Stelleninhaber/in')], ['fte', FTE()], ['below', L3('Compteur « en dessous »', '“Below” counter', 'Zähler „darunter“')]].map(([k2, l]) => `<label><input type="checkbox" data-of="show.${k2}"${st.show[k2] ? ' checked' : ''}> ${esc(l)}</label>`).join('')}<h4 style="margin-top:10px">${esc(L3('Déplier', 'Expand', 'Aufklappen'))}</h4><button type="button" class="lnk" data-oc="expall">${esc(L3('Déplier un niveau de plus', 'Expand one more level', 'Eine Ebene mehr'))}</button><button type="button" class="lnk" data-oc="collapse">${esc(L3('Tout replier', 'Collapse all', 'Alles einklappen'))}</button></div>`
     : st.menu === 'exp' ? `<div class="oc-pop" role="menu"><h4>${esc(L3('Exporter', 'Export', 'Exportieren'))}</h4><button type="button" class="lnk" data-oc="csv">${esc(L3('Liste des postes (CSV, Excel)', 'Position list (CSV, Excel)', 'Stellenliste (CSV, Excel)'))}</button><button type="button" class="lnk" data-oc="csvdir">${esc(L3('Annuaire (CSV, Excel)', 'Directory (CSV, Excel)', 'Verzeichnis (CSV, Excel)'))}</button><button type="button" class="lnk" data-oc="print">${esc(L3('Imprimer l’organigramme affiché / PDF', 'Print displayed chart / PDF', 'Angezeigtes Organigramm drucken / PDF'))}</button></div>` : '';
   const sug = st.sug.length ? `<div class="oc-sug" role="listbox">${st.sug.map(n => `<button type="button" role="option" data-oc="pick" data-id="${n.id}">${avatar(n.holder)}<span>${esc(st.by === 'people' ? (n.holder ? nm(n.holder) : '') : n.title)}<small>${esc(st.by === 'people' ? n.title : (n.holder ? nm(n.holder) : L3('Vacant', 'Vacant', 'Unbesetzt')) + ' · ' + n.code)} · ${esc(svcName(n.svc))}</small></span></button>`).join('')}</div>` : '';
   o.innerHTML = `<div class="oc-top">${window.__EUN_MENU ? window.__EUN_MENU.html('oc', { oc: st.tab }) : ''}<button type="button" class="oc-logo oc-home" data-oc="home" title="${esc(L3('Retour à la page d’accueil', 'Back to home page', 'Zur Startseite'))}"><i>E</i>Eunomia</button><span class="sep"></span><h1>${esc(L3('Informations entreprise', 'Company info', 'Unternehmensinfo'))}</h1>
     <div class="oc-gs"><input type="text" data-of="gq" placeholder="${esc(L3('Rechercher une personne ou un poste', 'Search people or positions', 'Personen oder Stellen suchen'))}" aria-label="${esc(L3('Rechercher', 'Search', 'Suchen'))}">${IC.srch}</div>
-    ${col ? '' : `<button type="button" class="oc-close" data-oc="deck">▶ ${esc(L3('Présentation', 'Presentation', 'Präsentation'))}</button>`}
+    ${col || isMgrOnly() ? '' : `<button type="button" class="oc-close" data-oc="deck">▶ ${esc(L3('Présentation', 'Presentation', 'Präsentation'))}</button>`}
     ${col ? '' : `<button type="button" class="oc-close" data-oc="classic" title="${esc(L3('Organigramme d’origine, avec les demandes de création de poste et leur circuit de validation', 'Original chart with position requests and approval workflow', 'Ursprüngliches Organigramm mit Stellenanträgen'))}">${esc(L3('Demandes de poste', 'Position requests', 'Stellenanträge'))}</button>`}
 </div>
   <div class="oc-tabs" role="tablist">${TABS.map(([k2, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k2 && !st.mg}" class="${st.tab === k2 ? 'on' : ''}" data-oc="tab" data-id="${k2}">${esc(l)}</button>`).join('')}</div>
   ${st.mg ? '' : `<div class="oc-bar">
     ${chart ? `<label>${esc(L3('Rechercher par', 'Search by', 'Suchen nach'))}<select data-of="by"><option value="people"${st.by === 'people' ? ' selected' : ''}>${esc(L3('Personnes', 'People', 'Personen'))}</option><option value="pos"${st.by === 'pos' ? ' selected' : ''}>${esc(L3('Postes', 'Positions', 'Stellen'))}</option><option value="code"${st.by === 'code' ? ' selected' : ''}>${esc(L3('Code poste', 'Position code', 'Stellencode'))}</option></select></label>
-    <label>${esc(L3('Service', 'Department', 'Abteilung'))}<select data-of="svc" aria-label="${esc(L3('Filtrer par service', 'Filter by department', 'Nach Abteilung filtern'))}"><option value="">${esc(L3('Tous les services', 'All departments', 'Alle Abteilungen'))}</option>${[...new Set([...M.nodes.values()].filter(n => !n.root && n.svc).map(n => n.svc))].sort((a, b) => svcName(a).localeCompare(svcName(b))).map(k => `<option value="${esc(k)}"${st.svc === k ? ' selected' : ''}>${esc(svcName(k))} · ${[...M.nodes.values()].filter(n => !n.root && n.svc === k && (st.tab !== 'people' || n.holder)).length}</option>`).join('')}</select></label>
+    <label>${esc(L3('Service', 'Department', 'Abteilung'))}<select data-of="svc" aria-label="${esc(L3('Filtrer par service', 'Filter by department', 'Nach Abteilung filtern'))}"><option value="">${esc(L3('Tous les services', 'All departments', 'Alle Abteilungen'))}</option>${[...new Set([...M.nodes.values()].filter(n => !n.root && n.svc && inScope(M, n.id)).map(n => n.svc))].sort((a, b) => svcName(a).localeCompare(svcName(b))).map(k => `<option value="${esc(k)}"${st.svc === k ? ' selected' : ''}>${esc(svcName(k))} · ${[...M.nodes.values()].filter(n => !n.root && n.svc === k && inScope(M, n.id) && (st.tab !== 'people' || n.holder)).length}</option>`).join('')}</select></label>
     <label>${esc(L3('Rechercher', 'Search', 'Suchen'))}<span class="oc-srch"><input type="text" data-of="q" value="${esc(st.q)}" placeholder="${esc(L3('Rechercher dans l’organigramme', 'Search org chart', 'Im Organigramm suchen'))}" autocomplete="off">${sug}</span></label>` : ''}
     <span class="oc-sp"></span>
     <label>${esc(L3('À la date du', 'As of', 'Stichtag'))}<input type="date" data-of="asOf" value="${st.asOf}"></label>
@@ -847,6 +854,10 @@ document.addEventListener('click', ev => {
     if (BLOCK.includes(act)) { ev.preventDefault(); return; }
     if (act === 'tab' && id !== 'people') { ev.preventDefault(); return; }
     if (act === 'sel') { const n = model().nodes.get(id); if (n && !n.root && !isMe(n)) { st.sel = id; st.pop = null; st.menu = null; paint(true); try { E().toast(L3('Organigramme en consultation : la fiche de vos collègues n’est pas accessible depuis votre profil.', 'Read-only org chart: colleagues’ profiles are not available to you.', 'Nur Ansicht: Profile von Kolleg/innen sind nicht zugänglich.'), 'w'); } catch (e2) {} return; } }
+  }
+  if (isMgrOnly()) {
+    if (act === 'deck' || (act === 'tab' && !['people', 'pos'].includes(id))) { ev.preventDefault(); return; }
+    if (['sel', 'goto', 'pick', 'center', 'cmenu', 'aDet', 'aInc', 'aMg'].includes(act) && id && id !== 'ROOT' && !inScope(model(), id)) { ev.preventDefault(); try { E().toast(L3('Hors de votre périmètre : vous ne voyez que votre équipe.', 'Outside your scope: you only see your team.', 'Außerhalb Ihres Bereichs.'), 'w'); } catch (e2) {} return; }
   }
   const keep = ['qact', 'qsec', 'cmenu'];
   if (!keep.includes(act)) st.qact = false;
