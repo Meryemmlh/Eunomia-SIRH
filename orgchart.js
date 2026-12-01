@@ -21,6 +21,9 @@ const S = () => { try { return E().S; } catch (e) { return null; } };
 const DB = () => E().DB;
 const user = () => { const s = S(); return s ? s.user : null; };
 const isRH = () => { const u = user(); return !!u && u.profil_acces === 'RH_ADMIN'; };
+/* collaborateur : organigramme en consultation seule, sans accès aux fiches ni aux postes des collègues */
+const isCol = () => { const u = user(); return !!u && u.profil_acces === 'COLLABORATEUR'; };
+const isMe = n => { const u = user(); return !!(u && n && n.holder && n.holder.id == u.id); };
 const collabs = () => { try { return DB().collabs || []; } catch (e) { return []; } };
 const C = id => collabs().find(c => c.id == id);
 const toast = (m, k) => { try { E().toast(m, k || 'o'); } catch (e) {} };
@@ -262,6 +265,7 @@ const CSS = `#eun-oc{position:fixed;inset:0;z-index:75;background:#F4F7FB;displa
 #eun-oc .oc-fte i u{position:absolute;inset:0 auto 0 0;background:#1F63C6}
 #eun-oc .oc-more{margin-top:-1px;border:1px solid #D8E3F0;border-top:0;background:#fff;border-radius:0 0 8px 8px;padding:3px 12px 4px;font-size:10.5px;color:#1F63C6;cursor:pointer;position:relative;z-index:1}
 #eun-oc .oc-more:hover{background:#EEF4FF}
+#eun-oc .oc-card.me{outline:3px solid #FFC72C;outline-offset:2px}
 #eun-oc .oc-pcard{width:168px;min-height:150px;align-items:center;text-align:center;gap:4px;padding-top:14px}
 #eun-oc .oc-pcard b.t{text-transform:none;font-size:13px;white-space:normal}
 #eun-oc .oc-pcard small{white-space:normal}
@@ -443,7 +447,7 @@ function cardPos(M, n) {
   const sh = st.show, A = n.A, vac = !n.holder, part = n.holder && n.occ + 1e-9 < n.fte;
   const tag = n.offer ? `<span class="tag">${esc(L3('Recrutement ouvert', 'Open requisition', 'Offene Stelle'))}</span>` : n.inactive ? `<span class="tag" style="background:#F2F4F7;color:#667085">${esc(L3('Inactif', 'Inactive', 'Inaktiv'))}</span>` : n.created && vac ? `<span class="tag new">${esc(L3('Poste créé', 'New position', 'Neue Stelle'))}</span>` : '';
   const hold = n.holders.length > 1 ? `<div class="oc-hold" style="flex-wrap:wrap">${n.holders.slice(0, 2).map(h => `<span style="display:flex;align-items:center;gap:6px;width:100%">${avatar(h)}<span class="n">${esc(nm(h))}</span></span>`).join('')}${n.holders.length > 2 ? `<small>+${n.holders.length - 2}</small>` : ''}</div>` : `<div class="oc-hold">${avatar(n.holder)}<span class="n">${n.holder ? esc(nm(n.holder)) : `<em>${esc(L3('Poste vacant', 'Vacant position', 'Unbesetzte Stelle'))}</em>`}${part ? `<em>${esc(L3('Temps partiel', 'Part-time', 'Teilzeit'))}</em>` : ''}</span></div>`;
-  return `<div class="oc-card${vac ? ' vac' : ''}${st.sel === n.id ? ' sel' : ''}${st.hl === n.id ? ' hl' : ''}" role="button" tabindex="0" data-oc="sel" data-id="${n.id}" aria-label="${esc(n.title + ' — ' + (n.holder ? nm(n.holder) : L3('vacant', 'vacant', 'unbesetzt')))}">${tag}${dots(n.id)}
+  return `<div class="oc-card${vac ? ' vac' : ''}${st.sel === n.id ? ' sel' : ''}${st.hl === n.id ? ' hl' : ''}" role="button" tabindex="0" data-oc="sel" data-id="${n.id}" aria-label="${esc(n.title + ' — ' + (n.holder ? nm(n.holder) : L3('vacant', 'vacant', 'unbesetzt')))}">${tag}${isCol() ? '' : dots(n.id)}
     <b class="t" title="${esc(n.title)}">${esc(n.title)}</b>
     ${sh.code ? `<small>${esc(n.code)}</small>` : ''}
     <small>${esc(A.entity)}</small>
@@ -460,7 +464,7 @@ function cardPos(M, n) {
 function cardPeople(M, n) {
   if (n.root) return cardPos(M, n);
   const c = n.holder, k = peopleKids(M, n.id).length;
-  return `<div class="oc-card oc-pcard${st.sel === n.id ? ' sel' : ''}${st.hl === n.id ? ' hl' : ''}" role="button" tabindex="0" data-oc="sel" data-id="${n.id}">${dots(n.id)}${avatar(c, true)}<b class="t" style="padding:0">${esc(nm(c))}</b><small>${esc(n.title)}</small>${st.show.svc ? `<small>${esc(svcName(n.svc))}${st.show.site && n.site ? ' · ' + esc(n.site) : ''}</small>` : ''}${k ? `<small>${k} ${esc(L3(k > 1 ? 'collaborateurs directs' : 'collaborateur direct', k > 1 ? 'direct reports' : 'direct report', 'direkt unterstellt'))}</small>` : ''}</div>`;
+  return `<div class="oc-card oc-pcard${st.sel === n.id ? ' sel' : ''}${st.hl === n.id ? ' hl' : ''}${isMe(n) ? ' me' : ''}" role="button" tabindex="0" data-oc="sel" data-id="${n.id}">${isCol() ? '' : dots(n.id)}${avatar(c, true)}<b class="t" style="padding:0">${esc(nm(c))}</b><small>${esc(n.title)}</small>${st.show.svc ? `<small>${esc(svcName(n.svc))}${st.show.site && n.site ? ' · ' + esc(n.site) : ''}</small>` : ''}${k ? `<small>${k} ${esc(L3(k > 1 ? 'collaborateurs directs' : 'collaborateur direct', k > 1 ? 'direct reports' : 'direct report', 'direkt unterstellt'))}</small>` : ''}</div>`;
 }
 function branch(M, id, depth) {
   const n = M.nodes.get(id), kids = kidsOf(M, id), open = st.exp.has(id) && kids.length;
@@ -499,8 +503,8 @@ function quickView(M, n) {
   const recs = n.recs.slice().reverse();
   const inc = incumbentHistory(n).slice(0, 5);
   return `<div class="oc-qv" id="oc-qv" role="dialog" aria-label="${esc(n.title)}">
-  <div class="hd"><h3 title="${esc(n.title)}">${esc(n.title)} (${esc(n.code)})</h3><span class="act"><button type="button" data-oc="qact" aria-haspopup="true" aria-expanded="${!!st.qact}">${esc(L3('Actions', 'Actions', 'Aktionen'))} ▾</button>${st.qact ? actionsMenu(M, n.id) : ''}</span><button type="button" class="x" data-oc="qclose" aria-label="${esc(L3('Fermer', 'Close', 'Schließen'))}">✕</button></div>
-  <div class="asof">${esc(today ? L3('À date du jour', 'As of today', 'Stand heute') : L3('Au ', 'As of ', 'Stand ') + fmtD(st.asOf))}<button type="button" data-oc="aDet" data-id="${n.id}">${esc(L3('Afficher le détail', 'Show details', 'Details anzeigen'))}</button></div>
+  <div class="hd"><h3 title="${esc(n.title)}">${esc(n.title)} (${esc(n.code)})</h3>${isCol() ? '' : `<span class="act"><button type="button" data-oc="qact" aria-haspopup="true" aria-expanded="${!!st.qact}">${esc(L3('Actions', 'Actions', 'Aktionen'))} ▾</button>${st.qact ? actionsMenu(M, n.id) : ''}</span>`}<button type="button" class="x" data-oc="qclose" aria-label="${esc(L3('Fermer', 'Close', 'Schließen'))}">✕</button></div>
+  <div class="asof">${esc(today ? L3('À date du jour', 'As of today', 'Stand heute') : L3('Au ', 'As of ', 'Stand ') + fmtD(st.asOf))}${isCol() ? '' : `<button type="button" data-oc="aDet" data-id="${n.id}">${esc(L3('Afficher le détail', 'Show details', 'Details anzeigen'))}</button>`}</div>
   ${sec('key', L3('Informations clés du poste', 'Position key information', 'Wichtige Stelleninformationen'), `<dl><dt>${esc(L3('Intitulé', 'Position title', 'Bezeichnung'))}</dt><dd>${esc(A.title)}</dd><dt>${esc(L3('Code poste', 'Position code', 'Stellencode'))}</dt><dd>${esc(A.code)}</dd><dt>${esc(L3('Entité juridique', 'Legal entity', 'Rechtseinheit'))}</dt><dd>${esc(A.entity)}</dd><dt>${esc(L3('Établissement', 'Legal location', 'Standort'))}</dt><dd>${esc(A.loc)}</dd><dt>${esc(L3('Niveau org. 1', 'Org level 1', 'Org.-Ebene 1'))}</dt><dd>${esc(A.o1)}</dd><dt>${esc(L3('Famille', 'Family', 'Familie'))}</dt><dd>${esc(A.fam)}</dd><dt>${esc(L3('Sous-famille', 'Sub family', 'Unterfamilie'))}</dt><dd>${esc(A.sub)}</dd><dt>${esc(L3('Spécialisation', 'Specialization', 'Spezialisierung'))}</dt><dd>${esc(A.spec)}</dd></dl>`)}
   <div class="msg">${esc(staff)}<br>${esc(multi)}${n.inactive ? '<br>' + esc(L3('Poste inactif à cette date.', 'Position inactive at this date.', 'Stelle zu diesem Datum inaktiv.')) : ''}</div>
   ${A.tbh === 'Oui' ? `<div class="tbh">${esc(L3('Statut du poste : à recruter', 'Position has status To Be Hired', 'Status der Stelle: zu besetzen'))}<div><span>${CAL}${esc(vs ? fmtD(vs) : '—')}</span><span>${CLK}${days} ${esc(L3('jours', 'days', 'Tage'))}</span></div></div>` : ''}
@@ -753,15 +757,16 @@ function paint(keepScroll) {
   const cv = document.getElementById('oc-canvas'), sx = cv ? cv.scrollLeft : 0, sy = cv ? cv.scrollTop : 0;
   const qvEl = document.getElementById('oc-qv'), qsy = qvEl ? qvEl.scrollTop : 0;
   const act = document.activeElement, actOf = act && act.getAttribute && act.getAttribute('data-of'), selS = act && act.selectionStart;
+  const col = isCol(); if (col) { if (st.tab !== 'people') st.tab = 'people'; st.mg = null; st.det = null; st.modal = null; st.cm = null; st.qact = false; if (st.pop && !isMe(model().nodes.get(st.pop))) st.pop = null; }
   const M = model(), rh = isRH(), chart = !st.mg && (st.tab === 'pos' || st.tab === 'people');
-  const TABS = [['people', L3('Organigramme', 'Org chart', 'Organigramm')], ['pos', L3('Organigramme des postes', 'Position org chart', 'Stellenorganigramm')], ['struct', L3('Structure de l’entreprise', 'Company structure', 'Unternehmensstruktur')], ['dir', L3('Annuaire', 'Directory', 'Verzeichnis')], ['res', L3('Ressources', 'Resources', 'Ressourcen')]];
+  const TABS0 = [['people', L3('Organigramme', 'Org chart', 'Organigramm')], ['pos', L3('Organigramme des postes', 'Position org chart', 'Stellenorganigramm')], ['struct', L3('Structure de l’entreprise', 'Company structure', 'Unternehmensstruktur')], ['dir', L3('Annuaire', 'Directory', 'Verzeichnis')], ['res', L3('Ressources', 'Resources', 'Ressourcen')]], TABS = col ? TABS0.slice(0, 1) : TABS0;
   const pop = st.menu === 'eye' ? `<div class="oc-pop" role="menu"><h4>${esc(L3('Afficher sur les cartes', 'Show on cards', 'Auf Karten anzeigen'))}</h4>${[['code', L3('Code poste', 'Position code', 'Stellencode')], ['svc', L3('Organisation et famille', 'Organisation and family', 'Organisation und Familie')], ['site', L3('Sous-famille', 'Sub family', 'Unterfamilie')], ['classif', L3('Classification', 'Grade', 'Einstufung')], ['contrat', L3('Type de contrat', 'Contract type', 'Vertragsart')], ['holder', L3('Titulaire', 'Incumbent', 'Stelleninhaber/in')], ['fte', FTE()], ['below', L3('Compteur « en dessous »', '“Below” counter', 'Zähler „darunter“')]].map(([k2, l]) => `<label><input type="checkbox" data-of="show.${k2}"${st.show[k2] ? ' checked' : ''}> ${esc(l)}</label>`).join('')}<h4 style="margin-top:10px">${esc(L3('Déplier', 'Expand', 'Aufklappen'))}</h4><button type="button" class="lnk" data-oc="expall">${esc(L3('Déplier un niveau de plus', 'Expand one more level', 'Eine Ebene mehr'))}</button><button type="button" class="lnk" data-oc="collapse">${esc(L3('Tout replier', 'Collapse all', 'Alles einklappen'))}</button></div>`
     : st.menu === 'exp' ? `<div class="oc-pop" role="menu"><h4>${esc(L3('Exporter', 'Export', 'Exportieren'))}</h4><button type="button" class="lnk" data-oc="csv">${esc(L3('Liste des postes (CSV, Excel)', 'Position list (CSV, Excel)', 'Stellenliste (CSV, Excel)'))}</button><button type="button" class="lnk" data-oc="csvdir">${esc(L3('Annuaire (CSV, Excel)', 'Directory (CSV, Excel)', 'Verzeichnis (CSV, Excel)'))}</button><button type="button" class="lnk" data-oc="print">${esc(L3('Imprimer l’organigramme affiché / PDF', 'Print displayed chart / PDF', 'Angezeigtes Organigramm drucken / PDF'))}</button></div>` : '';
   const sug = st.sug.length ? `<div class="oc-sug" role="listbox">${st.sug.map(n => `<button type="button" role="option" data-oc="pick" data-id="${n.id}">${avatar(n.holder)}<span>${esc(st.by === 'people' ? (n.holder ? nm(n.holder) : '') : n.title)}<small>${esc(st.by === 'people' ? n.title : (n.holder ? nm(n.holder) : L3('Vacant', 'Vacant', 'Unbesetzt')) + ' · ' + n.code)} · ${esc(svcName(n.svc))}</small></span></button>`).join('')}</div>` : '';
   o.innerHTML = `<div class="oc-top">${window.__EUN_MENU ? window.__EUN_MENU.html('oc', { oc: st.tab }) : ''}<button type="button" class="oc-logo oc-home" data-oc="home" title="${esc(L3('Retour à la page d’accueil', 'Back to home page', 'Zur Startseite'))}"><i>E</i>Eunomia</button><span class="sep"></span><h1>${esc(L3('Informations entreprise', 'Company info', 'Unternehmensinfo'))}</h1>
     <div class="oc-gs"><input type="text" data-of="gq" placeholder="${esc(L3('Rechercher une personne ou un poste', 'Search people or positions', 'Personen oder Stellen suchen'))}" aria-label="${esc(L3('Rechercher', 'Search', 'Suchen'))}">${IC.srch}</div>
-    <button type="button" class="oc-close" data-oc="deck">▶ ${esc(L3('Présentation', 'Presentation', 'Präsentation'))}</button>
-    <button type="button" class="oc-close" data-oc="classic" title="${esc(L3('Organigramme d’origine, avec les demandes de création de poste et leur circuit de validation', 'Original chart with position requests and approval workflow', 'Ursprüngliches Organigramm mit Stellenanträgen'))}">${esc(L3('Demandes de poste', 'Position requests', 'Stellenanträge'))}</button>
+    ${col ? '' : `<button type="button" class="oc-close" data-oc="deck">▶ ${esc(L3('Présentation', 'Presentation', 'Präsentation'))}</button>`}
+    ${col ? '' : `<button type="button" class="oc-close" data-oc="classic" title="${esc(L3('Organigramme d’origine, avec les demandes de création de poste et leur circuit de validation', 'Original chart with position requests and approval workflow', 'Ursprüngliches Organigramm mit Stellenanträgen'))}">${esc(L3('Demandes de poste', 'Position requests', 'Stellenanträge'))}</button>`}
 </div>
   <div class="oc-tabs" role="tablist">${TABS.map(([k2, l]) => `<button type="button" role="tab" aria-selected="${st.tab === k2 && !st.mg}" class="${st.tab === k2 ? 'on' : ''}" data-oc="tab" data-id="${k2}">${esc(l)}</button>`).join('')}</div>
   ${st.mg ? '' : `<div class="oc-bar">
@@ -771,9 +776,9 @@ function paint(keepScroll) {
     <label>${esc(L3('À la date du', 'As of', 'Stichtag'))}<input type="date" data-of="asOf" value="${st.asOf}"></label>
     ${chart ? `<button type="button" class="oc-ic" data-oc="zout" title="${esc(L3('Zoom arrière', 'Zoom out', 'Verkleinern'))}"${st.zoom <= 0.3 ? ' disabled' : ''}>${IC.minus}</button><span class="oc-zv">${Math.round(st.zoom * 100)} %</span><button type="button" class="oc-ic" data-oc="zin" title="${esc(L3('Zoom avant', 'Zoom in', 'Vergrößern'))}"${st.zoom >= 1.6 ? ' disabled' : ''}>${IC.plus}</button><button type="button" class="oc-ic" data-oc="zfit" title="${esc(L3('Ajuster à l’écran', 'Fit to screen', 'An Bildschirm anpassen'))}">${IC.fit}</button>
     <button type="button" class="oc-ic" data-oc="menu" data-id="eye" title="${esc(L3('Options d’affichage', 'Display options', 'Anzeigeoptionen'))}" aria-haspopup="true">${IC.eye}${st.menu === 'eye' ? pop : ''}</button>` : ''}
-    <button type="button" class="oc-ic" data-oc="aLower" data-id="${esc(st.pop || st.sel || st.focus)}" title="${esc(rh ? L3('Créer un poste', 'Add position', 'Stelle anlegen') : L3('Réservé aux RH', 'HR only', 'Nur HR'))}"${rh ? '' : ' disabled'}>${IC.addPos}</button>
+    ${col ? '' : `<button type="button" class="oc-ic" data-oc="aLower" data-id="${esc(st.pop || st.sel || st.focus)}" title="${esc(rh ? L3('Créer un poste', 'Add position', 'Stelle anlegen') : L3('Réservé aux RH', 'HR only', 'Nur HR'))}"${rh ? '' : ' disabled'}>${IC.addPos}</button>
     <button type="button" class="oc-ic" data-oc="aAdd" data-id="${esc(st.pop || st.sel || '')}" title="${esc(rh ? L3('Ajouter un collaborateur à un poste', 'Add employee to a position', 'Mitarbeitende/n zuordnen') : L3('Réservé aux RH', 'HR only', 'Nur HR'))}"${rh ? '' : ' disabled'}>${IC.addPer}</button>
-    <button type="button" class="oc-ic" data-oc="menu" data-id="exp" title="${esc(L3('Exporter', 'Export', 'Exportieren'))}" aria-haspopup="true">${IC.exp}${st.menu === 'exp' ? pop : ''}</button>
+    <button type="button" class="oc-ic" data-oc="menu" data-id="exp" title="${esc(L3('Exporter', 'Export', 'Exportieren'))}" aria-haspopup="true">${IC.exp}${st.menu === 'exp' ? pop : ''}</button>`}
     <button type="button" class="oc-ic" data-oc="full" title="${esc(L3('Plein écran', 'Full screen', 'Vollbild'))}">${IC.full}</button>
   </div>`}
   ${st.mg ? viewManage() : chart ? viewChart(M) : st.tab === 'struct' ? viewStructure(M) : st.tab === 'dir' ? viewDirectory(M) : viewResources(M)}`;
@@ -831,6 +836,12 @@ document.addEventListener('click', ev => {
   if (a.closest('.oc-pop') && a.tagName === 'LABEL') return;
   if (a.tagName === 'SELECT') return;
   const act = a.getAttribute('data-oc'), id = a.getAttribute('data-id');
+  if (isCol()) {
+    const BLOCK = ['cmenu', 'qact', 'aDet', 'aInc', 'aMg', 'aLower', 'aSame', 'aCopy', 'aAdd', 'delpos', 'deck', 'classic', 'csv', 'csvdir', 'mnew', 'maddgo'];
+    if (BLOCK.includes(act)) { ev.preventDefault(); return; }
+    if (act === 'tab' && id !== 'people') { ev.preventDefault(); return; }
+    if (act === 'sel') { const n = model().nodes.get(id); if (n && !n.root && !isMe(n)) { st.sel = id; st.pop = null; st.menu = null; paint(true); try { E().toast(L3('Organigramme en consultation : la fiche de vos collègues n’est pas accessible depuis votre profil.', 'Read-only org chart: colleagues’ profiles are not available to you.', 'Nur Ansicht: Profile von Kolleg/innen sind nicht zugänglich.'), 'w'); } catch (e2) {} return; } }
+  }
   const keep = ['qact', 'qsec', 'cmenu'];
   if (!keep.includes(act)) st.qact = false;
   switch (act) {

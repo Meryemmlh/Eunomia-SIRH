@@ -163,7 +163,8 @@ const CSS = `.em-wrap{position:relative;display:inline-flex;align-items:center;g
 .em-ft button{border:1px solid #C9D6E6;background:#fff;border-radius:999px;padding:3px 10px;font:600 12.5px 'IBM Plex Sans',system-ui,sans-serif;color:#174C9A;cursor:pointer}
 .em-ft button.on{background:#1F63C6;color:#fff;border-color:#1F63C6}`;
 function ensureCss() { if (document.getElementById('em-css')) return; const s = document.createElement('style'); s.id = 'em-css'; s.textContent = CSS; document.head.appendChild(s); }
-const OC_TABS = () => [['people', L3('Organigramme', 'Org chart', 'Organigramm')], ['pos', L3('Organigramme des postes', 'Position org chart', 'Stellenorganigramm')], ['struct', L3('Structure de l’entreprise', 'Company structure overview', 'Unternehmensstruktur')], ['dir', L3('Annuaire', 'Directory', 'Verzeichnis')], ['res', L3('Ressources', 'Resources', 'Ressourcen')]];
+const OC_TABS = () => { const u = window.__EUN && window.__EUN.S && window.__EUN.S.user, L = OC_TABS0(); return u && u.profil_acces === 'COLLABORATEUR' ? L.slice(0, 1) : L; };
+const OC_TABS0 = () => [['people', L3('Organigramme', 'Org chart', 'Organigramm')], ['pos', L3('Organigramme des postes', 'Position org chart', 'Stellenorganigramm')], ['struct', L3('Structure de l’entreprise', 'Company structure overview', 'Unternehmensstruktur')], ['dir', L3('Annuaire', 'Directory', 'Verzeichnis')], ['res', L3('Ressources', 'Resources', 'Ressourcen')]];
 const titleCase = s => { const t = String(s).toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 function isRH() { try { return !!(window.__PF_API && window.__PF_API.canSee()); } catch (e) { return false; } }
 function footerButtons() { // langue et autres réglages placés en bas de l'ancienne barre latérale
@@ -299,10 +300,15 @@ function paintApp() {
   if (!user()) { const o = document.getElementById('em-app'); if (o) o.remove(); return; }
   const inp = [...document.querySelectorAll('input')].find(i => !i.closest(OURS) && /recherch|search|such/i.test(i.placeholder || '') && i.getBoundingClientRect().top < 140 && i.getBoundingClientRect().width > 0);
   let w = document.getElementById('em-app');
-  if (!inp) { if (w && st.open && st.host === 'app') place(); return; }
-  let box = inp; for (let i = 0; i < 3 && box.parentElement; i++) { if (box.parentElement.querySelector('svg') && box.parentElement.getBoundingClientRect().width < 900) box = box.parentElement; else break; }
+  let box = inp;
+  if (!inp) { /* profils sans recherche globale (manager, collaborateur) : le menu se place en tête de la barre du haut */
+    const hd = [...document.querySelectorAll('header')].find(h => !h.closest(OURS) && h.getBoundingClientRect().top < 20 && h.getBoundingClientRect().width > 300);
+    if (!hd) { if (w && st.open && st.host === 'app') place(); return; }
+    box = [...hd.children].find(c => c !== w && c.id !== 'em-app') || null;
+    if (!box) { if (!w) { w = document.createElement('span'); w.id = 'em-app'; w.className = 'em-wrap em-app'; } if (!w.isConnected) hd.prepend(w); }
+  } else for (let i = 0; i < 3 && box.parentElement; i++) { if (box.parentElement.querySelector('svg') && box.parentElement.getBoundingClientRect().width < 900) box = box.parentElement; else break; }
   if (!w) { w = document.createElement('span'); w.id = 'em-app'; w.className = 'em-wrap em-app'; }
-  if (w.nextElementSibling !== box || !w.isConnected) box.insertAdjacentElement('beforebegin', w);
+  if (box && (w.nextElementSibling !== box || !w.isConnected)) box.insertAdjacentElement('beforebegin', w);
   const open = st.open && st.host === 'app';
   w.innerHTML = `${html('app', {}).replace(/^<span class="em-wrap">|<\/span>$/g, '')}<button type="button" class="em-logo" data-em="home" title="${esc(L3('Retour à la page d’accueil', 'Back to home page', 'Zur Startseite'))}"><i>E</i>Eunomia</button>`;
   if (open) place();
