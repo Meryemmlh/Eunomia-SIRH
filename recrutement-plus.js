@@ -1375,7 +1375,8 @@ function cxData(cfg, r) {
   const offersMade = cs.filter(c => c.offre && inR(c.offre.at, r) && c.offre.statut !== 'Préparée'), accepted = offersMade.filter(c => c.offre.statut === 'Acceptée');
   const src = {}; apps.forEach(c => { const k = c.source || 'Non renseigné'; src[k] = src[k] || { n: 0, h: 0, int: 0 }; src[k].n++; if (reached(c, 'Entretien RH')) src[k].int++; if (c.stage === HIRED) src[k].h++; });
   const recr = {}; hires.forEach(c => { const o = OF(c.offreId), k = o && o.recruteurId ? o.recruteurId : 0; recr[k] = recr[k] || { n: 0, d: [] }; recr[k].n++; recr[k].d.push(diff(hireDate(c), c.dateCand)); });
-  const funnel = STAGES.map(s => ({ s, n: apps.filter(c => reached(c, s)).length }));
+  const SLBL = { 'Recruté': 'Intégré', 'Offre': 'Offre envoyée' }; /* libellés affichés uniquement, valeurs stockées inchangées */
+  const funnel = STAGES.map(s => ({ s: SLBL[s] || s, n: apps.filter(c => reached(c, s)).length }));
   const xp = rx().surveys.filter(s => inR(s.date, r) && (!cfg.svc || cfg.svc === '*' || s.service === cfg.svc));
   const pub = offs.filter(o => inR(o.publication, r));
   return { offs, cs, apps, hires, tth: avg(tth), ttf: ttf.length ? avg(ttf) : null, ints: ints.length, offersMade: offersMade.length, acc: offersMade.length ? accepted.length / offersMade.length * 100 : null, src, recr, funnel, conv: apps.length ? hires.filter(c => inR(c.dateCand, r)).length / apps.length * 100 : null, xp: xp.length >= XP_MIN ? avg(xp.map(s => s.global)) : null, xpN: xp.length, pub: pub.length, pubPostes: pub.reduce((s, o) => s + (+o.nbPostes || 1), 0) };

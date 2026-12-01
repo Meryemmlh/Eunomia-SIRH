@@ -191,7 +191,8 @@ function incumbentHistory(n) {
 }
 
 /* ---------------- styles ---------------- */
-const CSS = `#eun-oc{position:fixed;inset:0;z-index:75;background:#F4F7FB;display:flex;flex-direction:column;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#102A43}
+const CSS = `.oc-ro{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:#EEF4FF;color:#1F3B66;border:1px solid #C9D6E6;font-size:12px;font-weight:700;white-space:nowrap;margin-right:6px}
+#eun-oc{position:fixed;inset:0;z-index:75;background:#F4F7FB;display:flex;flex-direction:column;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#102A43}
 #eun-oc *{box-sizing:border-box}
 #eun-oc button{font-family:inherit}
 #eun-oc .oc-top{display:flex;align-items:center;gap:14px;padding:10px 18px;background:linear-gradient(90deg,#0F2A4C,#174C9A);color:#fff}
@@ -788,6 +789,7 @@ function paint(keepScroll) {
     <span class="oc-sp"></span>
     <label>${esc(L3('À la date du', 'As of', 'Stichtag'))}<input type="date" data-of="asOf" value="${st.asOf}"></label>
     ${chart ? `<button type="button" class="oc-ic" data-oc="zout" title="${esc(L3('Zoom arrière', 'Zoom out', 'Verkleinern'))}"${st.zoom <= 0.3 ? ' disabled' : ''}>${IC.minus}</button><span class="oc-zv">${Math.round(st.zoom * 100)} %</span><button type="button" class="oc-ic" data-oc="zin" title="${esc(L3('Zoom avant', 'Zoom in', 'Vergrößern'))}"${st.zoom >= 1.6 ? ' disabled' : ''}>${IC.plus}</button><button type="button" class="oc-ic" data-oc="zfit" title="${esc(L3('Ajuster à l’écran', 'Fit to screen', 'An Bildschirm anpassen'))}">${IC.fit}</button>
+    ${isCol() ? `<span class="oc-ro" title="${esc(L3('Vous pouvez consulter l’organigramme sans le modifier ni ouvrir la fiche de vos collègues.', 'You can view the org chart without editing it or opening colleagues’ profiles.', 'Nur Ansicht.'))}">👁 ${esc(L3('Consultation seule', 'View only', 'Nur Ansicht'))}</span>` : ''}
     <button type="button" class="oc-ic" data-oc="menu" data-id="eye" title="${esc(L3('Options d’affichage', 'Display options', 'Anzeigeoptionen'))}" aria-haspopup="true">${IC.eye}${st.menu === 'eye' ? pop : ''}</button>` : ''}
     ${col ? '' : `<button type="button" class="oc-ic" data-oc="aLower" data-id="${esc(st.pop || st.sel || st.focus)}" title="${esc(rh ? L3('Créer un poste', 'Add position', 'Stelle anlegen') : L3('Réservé aux RH', 'HR only', 'Nur HR'))}"${rh ? '' : ' disabled'}>${IC.addPos}</button>
     <button type="button" class="oc-ic" data-oc="aAdd" data-id="${esc(st.pop || st.sel || '')}" title="${esc(rh ? L3('Ajouter un collaborateur à un poste', 'Add employee to a position', 'Mitarbeitende/n zuordnen') : L3('Réservé aux RH', 'HR only', 'Nur HR'))}"${rh ? '' : ' disabled'}>${IC.addPer}</button>
@@ -850,7 +852,8 @@ document.addEventListener('click', ev => {
   if (a.tagName === 'SELECT') return;
   const act = a.getAttribute('data-oc'), id = a.getAttribute('data-id');
   if (isCol()) {
-    const BLOCK = ['cmenu', 'qact', 'aDet', 'aInc', 'aMg', 'aLower', 'aSame', 'aCopy', 'aAdd', 'delpos', 'deck', 'classic', 'csv', 'csvdir', 'mnew', 'maddgo'];
+    const BLOCK = ['cmenu', 'qact', 'aDet', 'aInc', 'aMg', 'aLower', 'aSame', 'aCopy', 'aAdd', 'delpos', 'deck', 'classic', 'csv', 'csvdir', 'mnew', 'maddgo', 'addKind', 'mgIns', 'mgSel', 'dEdit', 'dSave', 'print'];
+    if (act === 'menu' && id !== 'eye') { ev.preventDefault(); return; }
     if (BLOCK.includes(act)) { ev.preventDefault(); return; }
     if (act === 'tab' && id !== 'people') { ev.preventDefault(); return; }
     if (act === 'sel') { const n = model().nodes.get(id); if (n && !n.root && !isMe(n)) { st.sel = id; st.pop = null; st.menu = null; paint(true); try { E().toast(L3('Organigramme en consultation : la fiche de vos collègues n’est pas accessible depuis votre profil.', 'Read-only org chart: colleagues’ profiles are not available to you.', 'Nur Ansicht: Profile von Kolleg/innen sind nicht zugänglich.'), 'w'); } catch (e2) {} return; } }

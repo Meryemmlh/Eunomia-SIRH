@@ -111,11 +111,15 @@ function read() {
   seen.forEach((items, g) => { if (items.length || !CACHE.has(g)) CACHE.set(g, items); });
   // l'entrée « Tickets SIRH » n'existe que dans Général et seulement pour les RH
   const isRH = () => { const u = user(); return !!u && u.profil_acces === 'RH_ADMIN'; };
+  /* rubriques réservées : HR Future Lab et Administration SIRH pour les RH, Pilotage pour RH et managers */
+  { const u = user(), pr = u ? u.profil_acces : ''; CACHE.forEach((items, g) => { const n = String(g).toLowerCase(); if ((/future lab|administration sirh|hris admin|sirh-admin/.test(n) && pr !== 'RH_ADMIN') || (/^pilotage|^steering|^steuerung/.test(n) && pr === 'COLLABORATEUR')) CACHE.delete(g); }); order = order.filter(g => CACHE.has(g)); }
   CACHE.forEach((items, g, i) => { const first = order[0]; CACHE.set(g, items.filter(x => !(x.dk || /tickets sirh|hris tickets|hris-tickets/i.test(x.label)) || (g === first && isRH()))); });
   return true;
 }
+let lastUid = null;
 function harvest() { // ouvre une fois chaque rubrique repliée pour connaître ses entrées
   const sb = sidebar(); if (!sb || harvesting) return;
+  { const u = user(), k = u ? u.id + ':' + u.profil_acces : null; if (k !== lastUid) { lastUid = k; CACHE.clear(); order = []; harvested = new Set(); } } /* changement de profil : on repart de zéro */
   harvesting = true;
   try {
     read();
@@ -177,7 +181,9 @@ function panelHTML(act) {
   const first = order[0];
   const biOk = window.__BI_API && window.__BI_API.canSee(), biOpen = !!document.getElementById('eun-bi');
   const withBI = g => { const items = (CACHE.get(g) || []).map(it => /power ?bi/i.test(it.label) ? Object.assign({}, it, { bi: 1 }) : it); return items; };
-  const visG = order.filter(g => (CACHE.get(g) || []).length);
+  const _pr = (user() || {}).profil_acces || '';
+  const roleOK = g => { const n = String(g).toLowerCase(); if (_pr !== 'RH_ADMIN' && /future lab|administration sirh|hris admin|sirh-admin/.test(n)) return false; if (_pr === 'COLLABORATEUR' && /^(pilotage|steering|steuerung)/.test(n)) return false; return true; };
+  const visG = order.filter(g => roleOK(g) && (CACHE.get(g) || []).length);
   const biG = visG.find(g => /pilotage|steuerung|analytics|reporting/i.test(g)) || visG[visG.length - 1];
   const groups = visG.map((g, gi) => {
     let items = withBI(g).filter(x => !(x.dk || /tickets sirh|hris tickets|hris-tickets/i.test(x.label)));
@@ -185,11 +191,13 @@ function panelHTML(act) {
     if (gi === 0 && window.__ALM_API && window.__ALM_API.canSee()) { const ti = items.findIndex(x => x.dk); items.splice(ti >= 0 ? ti + 1 : items.length, 0, { label: L3('Ticket Consultants SAP', 'SAP Consultant Tickets', 'SAP-Berater-Tickets'), alm: 1, badge: String(window.__ALM_API.pending() || ''), icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6a4 4 0 0 1 8 0v2H8zM6 10h12v6a6 6 0 0 1-12 0zM3 12h3M18 12h3"/></svg>' }); } if (biOk && g === biG && !items.some(x => x.bi)) items = items.concat([{ label: L3('Analytics RH (Power BI)', 'HR analytics (Power BI)', 'HR-Analytics (Power BI)'), bi: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 20V12M10 20V8M15 20v-5M20 20V4"/></svg>' }]);
     if (gi === 0 && window.__PF_API && window.__PF_API.canSee()) { const ai = items.findIndex(x => x.alm || x.dk); items.splice(ai >= 0 ? ai + 1 : items.length, 0, { label: L3('Dossier collaborateur', 'Employee file', 'Mitarbeiterakte'), pf: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>' }); }
     items = items.filter(x => !x.bi || biOk);
+    if (g === biG && _pr === 'RH_ADMIN') items.push({ label: L3('Présentation COMEX', 'Executive committee deck', 'Vorstandspräsentation'), cx: 1, icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 13l3-3 2 2 4-4"/></svg>' });
     const open = st.exp[g] != null ? st.exp[g] : gi === 0;
     const rows = open ? items.map(it => {
       if (it.oc) { const sub = st.ocSub; return `<button type="button" class="em-sub" data-em="ocsub" aria-expanded="${sub}">${it.icon || I.dot}<span class="lb">${esc(it.label)}</span>${sub ? I.down : I.chev}</button>${sub ? OC_TABS().map(([k, l]) => `<button type="button" class="em-sub l2${ocOpen && act.oc === k ? ' on' : ''}" data-em="oc" data-k="${k}">${esc(l)}</button>`).join('') : ''}`; }
       if (it.pf) return `<button type="button" class="em-sub${document.getElementById('eun-pf') ? ' on' : ''}" data-em="pf">${it.icon}<span class="lb">${esc(it.label)}</span></button>`;
       if (it.alm) return `<button type="button" class="em-sub${document.getElementById('eun-alm') ? ' on' : ''}" data-em="alm">${it.icon}<span class="lb">${esc(it.label)}</span>${it.badge && it.badge !== '0' ? `<span class="em-bd" style="background:#1C5A9A">${esc(it.badge)}</span>` : ''}</button>`;
+      if (it.cx) return `<button type="button" class="em-sub" data-em="cx">${it.icon}<span class="lb">${esc(it.label)}</span></button>`;
       if (it.bi) return `<button type="button" class="em-sub${biOpen ? ' on' : ''}" data-em="bi">${it.icon || I.dot}<span class="lb">${esc(it.label)}</span></button>`;
       const on = it.dk ? dkOpen : !ocOpen && !dkOpen && !biOpen && it.on;
       return `<button type="button" class="em-sub${on ? ' on' : ''}" data-em="nv" data-v="${esc(it.v)}" data-l="${esc(it.label)}"${it.dk ? ' data-dk="1"' : ''}>${it.icon || I.dot}<span class="lb">${esc(it.label)}</span>${it.badge ? `<span class="em-bd">${esc(it.badge)}</span>` : ''}</button>`;
@@ -257,6 +265,7 @@ document.addEventListener('click', ev => {
   if (!b) { if (st.open && !ev.target.closest('.em-wrap')) { st.open = false; rp(st.host); } return; }
   ev.preventDefault(); ev.stopPropagation();
   const a = b.getAttribute('data-em');
+  if (a === 'cx') { st.open = false; closeOverlays(); rp(st.host); try { E().go('recrut'); } catch (e) {} let n = 0; const t = setInterval(() => { const c = document.querySelector('[data-x="comexOpen"]'); if (c || ++n > 30) { clearInterval(t); if (c) c.click(); } }, 100); return; }
   if (a === 'tog') { const w = b.getAttribute('data-h') || 'app'; const was = st.open && st.host === w; st.open = !was; st.host = w; rp(w); return; }
   if (a === 'grp') { const g = b.getAttribute('data-g'); const cur = st.exp[g] != null ? st.exp[g] : order.filter(x => (CACHE.get(x) || []).length)[0] === g; st.exp[g] = !cur; rp(st.host); return; }
   if (a === 'ocsub') { st.ocSub = !st.ocSub; rp(st.host); return; }
