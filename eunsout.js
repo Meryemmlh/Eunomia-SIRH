@@ -35,6 +35,16 @@ const DLI = 'M12 3v12M7 10l5 5 5-5M4 19h16';
 const dl = (name, b) => { if (window.__EUN_SAVE) window.__EUN_SAVE(name, b); };
 
 /* ===================== moteur PDF commun (A4 portrait) ===================== */
+/* paraphe : tracé régulier calculé à partir du nom (même nom, même paraphe) */
+function sigPath(name, x, y, w, h) {
+  let sd = 0; for (const ch of String(name)) sd = (sd * 31 + ch.charCodeAt(0)) >>> 0; const rnd = () => (sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296;
+  for (let i = 0; i < 6; i++) rnd(); const n = 5 + Math.floor(rnd() * 7), sl = .25 + rnd() * .5, pts = [[x, y + h * (.2 + rnd() * .5)]]; for (let i = 1; i <= n; i++) { const fx = i / n; pts.push([x + fx * w * (.7 + rnd() * .15) + (i % 2 ? -sl * 6 : 0), y + h * (.5 + (i % 2 ? -.5 : .45) * (.3 + rnd() * .7) * (1 - fx * sl))]); }
+  pts.push([x + w * .9, y + h * .72], [x + w * .2, y + h * .95], [x + w, y + h * .82]);
+  const d = [['M', pts[0][0], pts[0][1]]]; for (let i = 0; i < pts.length - 1; i++) { const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2, k = .2; d.push(['C', p1[0] + (p2[0] - p0[0]) * k, p1[1] + (p2[1] - p0[1]) * k, p2[0] - (p3[0] - p1[0]) * k, p2[1] - (p3[1] - p1[1]) * k, p2[0], p2[1]]); }
+  return d;
+}
+const sigWhen = at => { const s = String(at); if (s.length <= 10) return frL(s); const d = new Date(s); return isNaN(d) ? s : frL(s.slice(0, 10)) + ' à ' + String(d.getHours()).padStart(2, '0') + ' h ' + String(d.getMinutes()).padStart(2, '0'); };
+const SIGNER = () => (DB().collabs || []).find(c => c.profil_acces === 'RH_ADMIN' && /DRH|Directeur|Directrice/i.test(c.intitule_poste || '') && c.statut !== 'Sorti') || C(1002) || me();
 function pdfDoc(opt) {
   const X = window.__EUN_DECK; if (!X || !X.pdf) { toast('Moteur PDF indisponible.', 'w'); return null; }
   const E2 = X.E, PW = 595, PH = 842, M = 40, CW = PW - 2 * M, INK = '#0F2A4C', ACC = '#1F63C6', MUT = '#5B6B7F', LN = '#DDE3EA', pages = []; let pg, y;
@@ -54,7 +64,13 @@ function pdfDoc(opt) {
       const row = (cells, o = {}) => { const lines = cells.map((v, i) => wrap(v, 8, ws[i] - 8, o.b)); const h = Math.max(14, Math.max(...lines.map(l => l.length)) * 10 + 4); need(h); if (o.bg) pg.els.push(E2.rect(M, y, CW, h, o.bg)); lines.forEach((L, i) => L.forEach((l, j) => t(xs[i] + 4, y + 2 + j * 10, ws[i] - 8, 10, l, { s: 8, b: !!o.b, c: o.c || '#1F2937', a: (T.align || [])[i] || 'l' }))); y += h; pg.els.push(E2.line(M, y, M + CW, y, LN, .5)); };
       row(T.head, { b: true, bg: INK, c: '#FFFFFF' }); T.rows.forEach((r, i) => row(r, { bg: i % 2 ? '#F8FAFC' : null })); if (T.foot) row(T.foot, { b: true, bg: '#EEF4FD' }); y += 10;
     }
-    if (sec.sign) { need(90); y += 6; const w = (CW - 20) / 2; sec.sign.forEach((s2, i) => { const x = M + i * (w + 20); t(x, y, w, 12, s2, { s: 8.5, b: true }); pg.els.push(E2.rr(x, y + 16, w, 60, 4, '#FFFFFF', { l: '#C9D1DC', lw: .7 })); t(x + 8, y + 64, w - 16, 10, 'Date et signature', { s: 7, c: MUT }); }); y += 86; }
+    if (sec.sign) { need(96); y += 6; const w = (CW - 20) / 2; sec.sign.forEach((s0, i) => { const so = typeof s0 === 'string' ? { l: s0 } : (s0 || {}), x = M + i * (w + 20); t(x, y, w, 12, so.l, { s: 8.5, b: true });
+        pg.els.push(E2.rr(x, y + 16, w, 66, 4, '#FFFFFF', { l: so.who ? '#9DB4D6' : '#C9D1DC', lw: .7 }));
+        if (so.who) { /* signature apposée : paraphe tracé à partir du nom, nom du signataire et horodatage */
+          pg.els.push(E2.path(sigPath(so.who, x + 14, y + 22, Math.min(150, w - 28), 26), { l: '#1B2A6B', lw: 1.25, cap: 'rnd' }));
+          t(x + 8, y + 52, w - 16, 11, so.who + (so.role ? ' · ' + so.role : ''), { s: 7.6, b: true, c: INK });
+          t(x + 8, y + 64, w - 16, 10, (so.how || 'Signé électroniquement') + (so.at ? ' le ' + sigWhen(so.at) : ''), { s: 6.8, c: '#15803D' });
+        } else t(x + 8, y + 70, w - 16, 10, so.wait || 'Date et signature', { s: 7, c: MUT }); }); y += 92; }
   });
   pages.forEach((p, i) => p.els.push(E2.line(M, PH - 34, PW - M, PH - 34, LN, .6), E2.text(M, PH - 28, CW - 80, 12, opt.foot || 'Eunomia SIRH · document généré automatiquement à partir des données du SIRH (démonstration, données fictives).', { s: 6.8, c: MUT, v: 't' }), E2.text(PW - M - 70, PH - 28, 70, 12, 'Page ' + (i + 1) + ' / ' + pages.length, { s: 6.8, c: MUT, a: 'r', v: 't' })));
   return X.pdf(pages, { w: PW, h: PH });
@@ -133,7 +149,9 @@ function entPdf(id) {
     { h: '3. Objectifs N+1 (somme des poids : ' + sum + ' %)', table: { head: ['Objectif', 'Indicateur', 'Échéance', 'Poids'], w: [200, 165, 80, 70], align: ['l', 'l', 'l', 'r'], rows: ob.map(o => [o.label, o.indic || '', fr(o.echeance), (o.poids || 0) + ' %']), foot: ['Total', '', '', sum + ' %'] } },
     { h: '4. Souhaits d’évolution du collaborateur', text: e.souhaits || 'Aucun souhait exprimé.' },
     { h: '5. Évaluation globale', kpis: [{ v: e.global || '—', l: 'appréciation du manager' }, { v: e.vu ? 'Oui' : 'Non', l: 'vu et approuvé par le collaborateur', c: e.vu ? '#15803D' : '#B45309' }, { v: e.fin ? 'Oui' : 'Non', l: 'finalisé par le manager', c: e.fin ? '#15803D' : '#B45309' }] },
-    { h: 'Signatures', sign: ['Le collaborateur' + (e.vu ? ' (vu et approuvé)' : ''), 'Le manager' + (e.fin ? ' (finalisé)' : '')] }
+    { h: 'Signatures', sign: [
+      e.vu ? { l: 'Le collaborateur (vu et pris connaissance)', who: nm(c), at: e.vuAt || e.date || k.fin || null } : { l: 'Le collaborateur', wait: e.statut === 'Soumis' ? 'Signature attendue : « Vu et pris connaissance »' : 'Date et signature' },
+      e.fin ? { l: 'Le manager (finalisé)', who: nm(ev), at: e.finAt || e.date || k.fin || null } : { l: 'Le manager', wait: e.statut === 'Soumis' ? 'Signature attendue : finalisation' : 'Date et signature' }] }
   ] });
   if (b) { dl('Entretien_' + slug(c.nom) + '_' + slug(k.nom || '') + (signed ? '_signe' : '_projet') + '.pdf', b); if (signed) { try { c.docs = c.docs || []; const n2 = (k.nom || 'Entretien') + ' signé.pdf'; if (!c.docs.some(d => d.nom === n2)) c.docs.unshift({ id: 'ent' + e.id, nom: n2, type: 'Entretien', cat: 'Entretiens', date: TODAY(), by: nm(me()) }); } catch (x) {} } audit('Export PDF de l’entretien de ' + nm(c)); save(); }
 }
@@ -192,7 +210,7 @@ function bilPdf() {
     { h: '5. Habilitations réglementaires', table: { head: ['Habilitation', 'Titulaires', 'Valides', 'À renouveler (< 90 j)', 'Expirées'], w: [155, 80, 80, 120, 80], align: ['l', 'r', 'r', 'r', 'r'], rows: hab } },
     { h: '6. Demandes de formation', table: { head: ['Soumises', 'Validées manager', 'Validées RH', 'Refusées', 'Total'], w: [103, 103, 103, 103, 103], align: ['r', 'r', 'r', 'r', 'r'], rows: [[String(q('Soumise')), String(q('Validée manager')), String(q('Validée') + q('Validée RH') + q('Approuvée')), String(q('Refusée')), String(Q.length)]] } },
     { h: '7. Points d’attention et recommandations', text: [hab.reduce((a, r) => a + +r[4], 0) + ' habilitation(s) expirée(s) et ' + hab.reduce((a, r) => a + +r[3], 0) + ' à renouveler sous 90 jours : planifier les sessions de recyclage en priorité.', svcAcc.filter(r => parseInt(r[3]) < 30).map(r => r[0]).join(', ') ? 'Taux d’accès inférieur à 30 % : ' + svcAcc.filter(r => parseInt(r[3]) < 30).map(r => r[0]).join(', ') + '.' : 'Tous les services dépassent 30 % de taux d’accès.', 'Budget restant : ' + eur(bud - cost) + '.'].join('\n') },
-    { h: 'Validation', sign: ['Responsable formation', 'Direction des ressources humaines'] }
+    { h: 'Validation', sign: [{ l: 'Responsable formation', who: nm(me()), role: me().intitule_poste || '', at: new Date().toISOString() }, { l: 'Direction des ressources humaines', who: nm(SIGNER()), role: SIGNER().intitule_poste || 'DRH', at: new Date().toISOString() }] }
   ] });
   if (b) { dl('Bilan_formation_' + Y + '.pdf', b); audit('Bilan annuel de la formation ' + Y + ' généré (PDF)'); save(); }
 }
@@ -225,7 +243,7 @@ function onbPdf(cid) {
     { h: '5. Suite du parcours jusqu’à la fin de la période d’essai', table: { head: ['Date', 'Étape', 'Responsable', 'Statut'], w: [80, 285, 90, 60], rows: tr(T.filter(t => t.due > addD(start, 7))) } },
     { h: '6. Documents à apporter le jour J', text: '[ ] Pièce d’identité en cours de validité   [ ] Carte Vitale ou attestation de sécurité sociale   [ ] RIB   [ ] Justificatif de domicile\n[ ] Copie des diplômes   [ ] Photo d’identité (badge)   [ ] Attestation de la complémentaire santé en cas de dispense' },
     { h: '7. Matériel et accès', text: 'Ordinateur portable, téléphone et badge remis par le service informatique ; comptes Eunomia SIRH, messagerie et outils métier activés le jour J (accès simulés dans cette démonstration). Visite d’information et de prévention à planifier avant le ' + fr(addM(start, 3)) + ' (R. 4624-10).' },
-    { h: 'Signatures', sign: ['Le nouvel arrivant', 'Le manager'] }
+    { h: 'Signatures', sign: (() => { const done = T.length && T.every(t => t.done), at = done ? T.map(t => t.doneAt || t.due).sort().pop() : null; return [done ? { l: 'Le nouvel arrivant', who: nm(c), at } : { l: 'Le nouvel arrivant', wait: 'À signer le jour J' }, done && mg ? { l: 'Le manager', who: nm(mg), at } : { l: 'Le manager', wait: 'À signer le jour J' }]; })() }
   ] });
   if (b) { dl('Fiche_integration_' + slug(c.nom) + '_' + start + '.pdf', b); try { c.docs = c.docs || []; const n2 = 'Fiche d’intégration (' + fr(start) + ').pdf'; if (!c.docs.some(d => d.nom === n2)) c.docs.unshift({ id: 'onb' + c.id, nom: n2, type: 'Onboarding', cat: 'Onboarding', date: TODAY(), by: nm(me()) }); } catch (e) {} audit('Fiche d’onboarding générée (PDF) : ' + nm(c)); save(); }
 }

@@ -1279,7 +1279,7 @@ SUB.ent=(d,op)=>{const e=DB.ent.find(x=>x.id==S.id);if(!e||e.statut=='Signé')re
  if(me){e.bilanC=d.bc||'';e.souhaits=d.so||''}
  if(op=='submit'){const f=e.obj.filter(o=>o.label.trim());if(f.length<3||f.length>5)return'Renseignez 3 à 5 objectifs.';if(f.reduce((s,o)=>s+(+o.poids||0),0)!=100)return'La somme des poids des objectifs doit faire 100 %.';if(!e.global)return'Choisissez une évaluation globale.';e.statut='Soumis';e.vu=false;e.fin=false;log('Entretien soumis : '+nm(C(e.collabId)))}
  else if(e.statut=='Brouillon'&&(e.bilanM||e.bilanC))e.statut='En cours';
- if(op=='vu'&&me&&e.statut=='Soumis')e.vu=!e.vu;if(op=='fin'&&mg&&e.statut=='Soumis')e.fin=!e.fin;
+ if(op=='vu'&&me&&e.statut=='Soumis'){e.vu=!e.vu;e.vuAt=e.vu?new Date().toISOString():null}if(op=='fin'&&mg&&e.statut=='Soumis'){e.fin=!e.fin;e.finAt=e.fin?new Date().toISOString():null}
  if(e.vu&&e.fin){e.statut='Signé';log('Entretien signé : '+nm(C(e.collabId)))}save();toast(e.statut=='Signé'?'Entretien signé, formulaire verrouillé.':'Entretien enregistré.')};
 SUB.login=d=>{const c=DB.collabs.find(x=>x.email==d.email.trim().toLowerCase());if(!c||d.pw!==PW)return'Email ou mot de passe incorrect.';S.uid=c.id;S.user=c;try{sessionStorage.setItem('pf_uid',c.id)}catch(e){}S.view='accueil';S.f={};log('Connexion');save();return null};
 
@@ -19588,11 +19588,11 @@ input:disabled,select:disabled,textarea:disabled{background:#F9FAFB!important;co
 .f textarea{min-height:76px;padding:8px 10px}
 @media(max-width:900px){#eun-sync{display:none!important}}
 </style>
-<script src="eundeck.js?v=20261201g"></script><script src="recrutement-plus.js?v=20261201g"></script>
-<script src="eunmenu.js?v=20261201g"></script>
-<script src="orgchart.js?v=20261201g"></script>
-<script src="tickets.js?v=20261201g"></script>
-<script src="bi.js?v=20261201g"></script>
-<script src="alm.js?v=20261201g"></script><script src="eunalmux.js?v=20261201g"></script><script src="eunprofile.js?v=20261201g"></script><script src="eunonb.js?v=20261201g"></script><script src="eunperf.js?v=20261201g"></script><script src="eunlogin.js?v=20261201g"></script><script src="eunpaie.js?v=20261201g"></script><script src="eunimp.js?v=20261201g"></script><script src="eunixpro.js?v=20261201g"></script><script src="eungp.js?v=20261201g"></script><script src="euncv.js?v=20261201g"></script><script src="euncand.js?v=20261201g"></script><script src="eunats.js?v=20261201g"></script><script src="eunsout.js?v=20261201g"></script><script src="eundemo.js?v=20261201g"></script><script src="eunb.js?v=20261201g"></script><script src="eunback.js?v=20261201g"></script><script src="eunstyle.js?v=20261201g"></script>
+<script src="eundeck.js?v=20261201h"></script><script src="recrutement-plus.js?v=20261201h"></script>
+<script src="eunmenu.js?v=20261201h"></script>
+<script src="orgchart.js?v=20261201h"></script>
+<script src="tickets.js?v=20261201h"></script>
+<script src="bi.js?v=20261201h"></script>
+<script src="alm.js?v=20261201h"></script><script src="eunalmux.js?v=20261201h"></script><script src="eunprofile.js?v=20261201h"></script><script src="eunonb.js?v=20261201h"></script><script src="eunperf.js?v=20261201h"></script><script src="eunlogin.js?v=20261201h"></script><script src="eunpaie.js?v=20261201h"></script><script src="eunimp.js?v=20261201h"></script><script src="eunixpro.js?v=20261201h"></script><script src="eungp.js?v=20261201h"></script><script src="euncv.js?v=20261201h"></script><script src="euncand.js?v=20261201h"></script><script src="eunats.js?v=20261201h"></script><script src="eunsout.js?v=20261201h"></script><script src="eundemo.js?v=20261201h"></script><script src="eunb.js?v=20261201h"></script><script src="eunback.js?v=20261201h"></script><script src="eunstyle.js?v=20261201h"></script>
 </body></html>
 </body></html>
